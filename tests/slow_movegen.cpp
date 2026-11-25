@@ -28,6 +28,11 @@ class Slow {
   bool own(int t) const { return pos_.board[t] && colorOf(pos_.board[t]) == us_; }
   bool enemy(int t) const { return pos_.board[t] && colorOf(pos_.board[t]) != us_; }
   bool empty(int t) const { return pos_.board[t] == 0; }
+  int royals(Color c) const {
+    int n = 0;
+    for (Piece p : pos_.board) n += p && colorOf(p) == c && info(p).royal;
+    return n;
+  }
 
   // Direction (in Sente's view) and step count from s to t if t lies on a
   // straight or diagonal line from s; false otherwise.
@@ -152,6 +157,10 @@ class Slow {
     if (!enemy(mid) || chebyshev(s, mid) != 1 || chebyshev(mid, t) != 1) return false;
     if (t != s && own(t)) return false;
     const Movement& mv = info(pos_.board[s]).move;
+    if (mv.tetrarch) return t == s;  // igui (7.4 item 3)
+    // 11.3: a lion-type capture of the opponent's last royal on mid ends
+    // the move on mid.
+    if (info(pos_.board[mid]).royal && royals(~us_) == 1) return false;
     if (mv.lion) return true;
     Dir d{0, 0};
     int k = 0;
@@ -161,7 +170,6 @@ class Slow {
     const bool diag1 = xy(mid).x != xy(s).x && xy(mid).y != xy(s).y;
     const bool diag2 = xy(t).x != xy(mid).x && xy(t).y != xy(mid).y;
     if (mv.eagle && diag1 && diag2) return true;
-    if (mv.tetrarch && t == s) return true;
     return false;
   }
 

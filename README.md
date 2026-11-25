@@ -104,9 +104,10 @@ The values are the same with `tetrarch_freeze` on and off. They are this
 engine's own values, cross-checked against the slow generator, not
 external reference values.
 
-**Open item.** Section 12 gives 74 legal moves for `any`; this generator
-finds 72. The difference is the two rook generals: `10m10d` and `7m7d`
-capture the enemy rook general on a square next to the enemy fire demon
-(`10c`, `7c`), so the rook general is burned and, by section 11.3, only the
-non-promoting form is legal. The unit tests report this as `OPEN` rather
-than a failure until it is decided.
+These are the values recorded in section 12 of RULES.md v1.1.
+
+**Provisional.** A tetrarch's igui of the opponent's last royal
+(`<from><royal><from>`) is generated as a legal move: it captures one piece
+without moving and has no continuation. RULES.md 11.3 says such a capture
+ends the move on the royal's square, while 7.4 forbids the tetrarch to end
+on an adjacent square; this case awaits a decision.

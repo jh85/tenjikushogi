@@ -1,6 +1,6 @@
 # Tenjiku Dai Shogi (天竺大将棋) — Adopted Rules
 
-Version 1.0, 2026-11-25. This is the normative rule specification for the C++
+Version 1.1, 2026-11-25. This is the normative rule specification for the C++
 implementation. Tenjiku dai shogi has no official rules; the historical
 sources are terse and modern descriptions disagree. This document fixes one
 rule set. Appendix A records each disputed point, the choice made and why.
@@ -480,6 +480,9 @@ Fields 2–4 may be omitted and default to `b - 1`. The parser MUST reject a
 single letter, a mixed-case code, an unknown code, `+` on a piece that
 cannot promote, a wrong rank length, and a tetrarch order that does not
 list every tetrarch exactly once. It MUST accept dead pieces (section 8).
+With `tetrarch_freeze = off`, a third field that lists squares is accepted
+if it would be valid with freezing on, and is then ignored; the engine
+always writes `-`.
 
 ### 11.2 Moves
 
@@ -503,22 +506,37 @@ The generator MUST emit each move once:
 * An area move is identified by its start and end squares only.
 * If the moving piece is removed by passive burn (section 5, step 4), the
   promotion choice has no effect. Only the non-promoting form is legal.
-* If the game ends in step 2 of section 5 by capture of the last royal, only
-  the non-promoting form is legal.
+* If a capture leaves the opponent without a royal piece, the move ends on
+  that square: the game is over (section 5, step 2). The move is written
+  `<from><to>` with `<to>` the square of the captured royal, without `+`.
+  A lion-type piece that takes the last royal on its first square has no
+  continuation: `<from><royal><t2>`, including igui, is not a legal move.
 
 ## 12. Test values
 
-* Legal moves in the initial position: **74**, promotion and non-promotion
+* Legal moves in the initial position: **72**, promotion and non-promotion
   counted separately. Breakdown: pawns 14, dogs 2, horned falcons 2, soaring
   eagles 4, kirin 1, blind tigers 2, ferocious leopards 2, iron generals 2,
   copper generals 2, silver generals 2, chariot soldiers 4, vertical
   soldiers 2, bishops 2, dragon horses 2, dragon kings 2, water buffaloes 2,
-  great general 6, vice general 1, rook generals 8, bishop generals 12.
-  The value is the same for both settings of `tetrarch_freeze`. It was
-  derived by hand, not by a program; the same hand method reproduces the
-  value 132 that the Shogitter engine reports under Shogitter's rules.
-* With `jump_capture = lower_only` the two rook generals lose the capture of
-  the enemy rook general on their file (2 moves each), giving **70**.
+  great general 6, vice general 1, rook generals 6, bishop generals 12.
+  Each rook general has three moves: `10m10e`, `10m10e+` and `10m10d` (and
+  `7m7e`, `7m7e+`, `7m7d`). The capture on `10d` / `7d` lands next to the
+  fire demon on `10c` / `7c`, so the rook general is burned and only the
+  non-promoting form exists (section 11.3).
+* With `jump_capture = lower_only` the rook generals cannot capture the
+  enemy rook general (one move each), giving **70**.
+* Perft from the initial position, as computed by the reference engine and
+  cross-checked by its second generator (not by an outside source):
+
+  | Depth | `any` | `lower_only` |
+  |---|---|---|
+  | 1 | 72 | 70 |
+  | 2 | 5,255 | 4,963 |
+  | 3 | 434,615 | 401,078 |
+  | 4 | 36,701,506 | 33,114,172 |
+
+  These values are the same for both settings of `tetrarch_freeze`.
 * With `tetrarch_freeze = off`, no piece is adjacent to an enemy fire demon
   between turns (section 7.3).
 

@@ -14,8 +14,6 @@ using namespace tenjiku::test;
 
 namespace {
 
-int openItems = 0;
-
 int sq(const std::string& name) {
   int s = -1;
   if (!parseSquare(name, s)) {
@@ -242,21 +240,21 @@ void testStartPosition() {
   CHECK(p.flipped().board == p.board);
 }
 
-// Section 12. Prints the per-piece comparison. A disagreement that has
-// been reported and is awaiting a decision is counted as an open item
-// instead of a failure, so that every other check stays meaningful.
+// Section 12 (RULES.md v1.1). Prints the per-piece difference on failure.
 void testSection12() {
   const std::map<std::string, int> spec = {
       {"PA", 14}, {"DO", 2}, {"HF", 2}, {"SE", 4}, {"KR", 1}, {"BT", 2}, {"FL", 2},
       {"IR", 2},  {"CO", 2}, {"SI", 2}, {"CH", 4}, {"VS", 2}, {"BI", 2}, {"DH", 2},
-      {"DK", 2},  {"WB", 2}, {"GG", 6}, {"VG", 1}, {"RG", 8}, {"BG", 12}};
+      {"DK", 2},  {"WB", 2}, {"GG", 6}, {"VG", 1}, {"RG", 6}, {"BG", 12}};
   for (JumpCapture jc : {JumpCapture::Any, JumpCapture::LowerOnly})
     for (bool freeze : {true, false}) {
       OptionScope o(jc, freeze);
       const Position p = fromSfen(kStartSfen);
       std::map<std::string, int> spec2 = spec;
-      if (jc == JumpCapture::LowerOnly) spec2["RG"] -= 4;  // 2 moves each
-      const int specTotal = jc == JumpCapture::Any ? 74 : 70;
+      // lower_only: each rook general loses 10m10d / 7m7d (1 move each;
+      // its promoting form is already excluded by the passive burn).
+      if (jc == JumpCapture::LowerOnly) spec2["RG"] -= 2;
+      const int specTotal = jc == JumpCapture::Any ? 72 : 70;
       std::map<std::string, int> got;
       const std::vector<Move> moves = generateLegal(p);
       for (const Move& m : moves) ++got[info(p.board[m.from]).code];
@@ -266,21 +264,14 @@ void testSection12() {
         if (got[k] != v) diff += " " + k + " spec " + std::to_string(v) + " engine " + std::to_string(got[k]);
       for (const auto& [k, v] : got)
         if (!spec2.count(k)) diff += " " + k + " spec 0 engine " + std::to_string(v);
-      if (static_cast<int>(moves.size()) == specTotal && diff.empty()) {
-        ++checks;
-        continue;
-      }
-      // Known open item: under jump_capture = any the rook generals' capture
-      // of the enemy rook general (10m10d, 7m7d) ends next to the enemy fire
-      // demon (10c, 7c), so 11.3 allows only the non-promoting form.
-      const bool known = jc == JumpCapture::Any && moves.size() == 72 &&
-                         diff == " RG spec 8 engine 6" &&
-                         !isLegal(p, Move{static_cast<int16_t>(sq("10m")), kNoSquare,
-                                          static_cast<int16_t>(sq("10d")), true});
-      std::printf("%s section 12 [%s]: spec %d, engine %zu:%s\n", known ? "OPEN" : "FAIL",
-                  optionsSummary().c_str(), specTotal, moves.size(), diff.c_str());
-      if (known) ++openItems;
-      else ++failures;
+      CHECK(static_cast<int>(moves.size()) == specTotal && diff.empty());
+      if (!diff.empty() || static_cast<int>(moves.size()) != specTotal)
+        std::printf("  section 12 [%s]: spec %d, engine %zu:%s\n", optionsSummary().c_str(), specTotal,
+                    moves.size(), diff.c_str());
+      // The rook general's capture next to the fire demon: non-promoting only.
+      const std::set<std::string> rg = movesFrom(p, "10m");
+      CHECK(has(rg, "10m10d") == (jc == JumpCapture::Any) && !has(rg, "10m10d+"));
+      CHECK(has(rg, "10m10e") && has(rg, "10m10e+"));
     }
 }
 
@@ -630,6 +621,46 @@ void testRoyals() {
   q = after(q, "3c3d");
   q = after(q, "8d3d");
   CHECK(q.royals(Gote) == 0 && generateLegal(q).empty());
+  // 11.3: a lion-type capture of the last royal on the first square ends
+  // the move there: no continuation, no igui, no promotion.
+  for (const char* lion : {"LI", "LH", "+KR", "+LI"}) {
+    p = make({{"8c", lion}, {"8b", "ki"}, {"7b", "pa"}, {"9c", "pa"}}, Sente, {}, false);
+    p.board[sq("16p")] = makePiece(King, Sente);
+    std::set<std::string> m = movesFrom(p, "8c");
+    CHECK(has(m, "8c8b") && !has(m, "8c8b+") && !has(m, "8c8b8c") && !has(m, "8c8b7b") &&
+          !has(m, "8c8b8a") && !has(m, "8c8b9c"));
+    CHECK(has(m, "8c9c8c") && has(m, "8c9c8b"));  // other first squares continue
+    // With a second royal the king is not the last one.
+    p.board[sq("1a")] = makePiece(CrownPrince, Gote);
+    m = movesFrom(p, "8c");
+    CHECK(has(m, "8c8b8c") && has(m, "8c8b7b") && has(m, "8c8b8a") && has(m, "8c8b+") == (info(p.board[sq("8c")]).promotesTo >= 0));
+    // Double capture of both royals: no promotion.
+    p.board[sq("1a")] = 0;
+    p.board[sq("8a")] = makePiece(CrownPrince, Gote);
+    m = movesFrom(p, "8c");
+    CHECK(has(m, "8c8b8a") && !has(m, "8c8b8a+"));
+    Position q = after(p, "8c8b8a");
+    CHECK(q.royals(Gote) == 0 && at(q, "8a").substr(0, 1) != "." && generateLegal(q).empty());
+  }
+  // Lion lines and the free eagle.
+  p = make({{"8h", "HF"}, {"8g", "ki"}}, Sente, {}, false);
+  p.board[sq("16p")] = makePiece(King, Sente);
+  std::set<std::string> m = movesFrom(p, "8h");
+  CHECK(has(m, "8h8g") && !has(m, "8h8g8f") && !has(m, "8h8g8h") && has(m, "8h8f"));  // the leap stays
+  p = make({{"8h", "SE"}, {"9g", "ki"}}, Sente, {}, false);
+  p.board[sq("16p")] = makePiece(King, Sente);
+  m = movesFrom(p, "8h");
+  CHECK(has(m, "8h9g") && !has(m, "8h9g10f") && !has(m, "8h9g8h"));
+  p = make({{"8h", "FE"}, {"9g", "ki"}}, Sente, {}, false);
+  p.board[sq("16p")] = makePiece(King, Sente);
+  m = movesFrom(p, "8h");
+  CHECK(has(m, "8h9g") && !has(m, "8h9g10f") && !has(m, "8h9g8h") && !has(m, "8h9g8f"));
+  // The tetrarch's igui is a single capture, not a continuation: it stays
+  // legal against the last royal (provisional, see README).
+  p = make({{"8h", "+CH"}, {"8g", "ki"}}, Sente, {}, false);
+  p.board[sq("16p")] = makePiece(King, Sente);
+  m = movesFrom(p, "8h");
+  CHECK(has(m, "8h8g8h") && !has(m, "8h8g"));
   // The drunk elephant is not royal; its promotion is.
   CHECK(!info(DrunkElephant).royal && info(CrownPrince).royal && info(King).royal);
   CHECK(info(CrownPrince).jumpRank == 4 && info(PromRookGen).jumpRank == 3 &&
@@ -667,6 +698,6 @@ int main() {
   testPromotion();
   testRoyals();
   testPerft();
-  std::printf("%d checks, %d failures, %d open\n", checks, failures, openItems);
+  std::printf("%d checks, %d failures\n", checks, failures);
   return failures ? 1 : 0;
 }

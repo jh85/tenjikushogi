@@ -9,8 +9,8 @@ namespace {
 // Raw (non-promoting) moves of the piece on s, possibly with duplicates.
 class PieceMoves {
  public:
-  PieceMoves(const Position& pos, int s, std::vector<Move>& out)
-      : pos_(pos), s_(s), us_(colorOf(pos.board[s])), out_(out) {}
+  PieceMoves(const Position& pos, int s, bool lastRoyal, std::vector<Move>& out)
+      : pos_(pos), s_(s), us_(colorOf(pos.board[s])), lastRoyal_(lastRoyal), out_(out) {}
 
   void generate() {
     const KindInfo& ki = info(pos_.board[s_]);
@@ -32,6 +32,12 @@ class PieceMoves {
   bool own(int t) const { return pos_.board[t] && colorOf(pos_.board[t]) == us_; }
   bool enemy(int t) const { return pos_.board[t] && colorOf(pos_.board[t]) != us_; }
   bool empty(int t) const { return !pos_.board[t]; }
+  // 11.3: capturing the opponent's last royal on the first square of a
+  // lion-type move ends the move there (<from><t1> only; no continuation,
+  // no igui).
+  bool continues(int t1) const {
+    return enemy(t1) && !(lastRoyal_ && info(pos_.board[t1]).royal);
+  }
   void add(int to, int mid = kNoSquare) {
     out_.push_back(Move{static_cast<int16_t>(s_), static_cast<int16_t>(mid),
                         static_cast<int16_t>(to), false});
@@ -85,7 +91,7 @@ class PieceMoves {
     for (int i = 0; i < nb.n[s_]; ++i) {
       const int t1 = nb.sq[s_][i];
       if (empty(t1)) canPass = true;
-      if (!enemy(t1)) continue;
+      if (!continues(t1)) continue;
       for (int j = 0; j < nb.n[t1]; ++j) {
         const int t2 = nb.sq[t1][j];
         if (t2 == s_ || !own(t2)) add(t2, t1);
@@ -101,7 +107,7 @@ class PieceMoves {
     const bool hasT2 = target(d, 2, t2);
     if (!own(t1)) add(t1);
     if (hasT2 && !own(t2)) add(t2);
-    if (enemy(t1)) {
+    if (continues(t1)) {
       if (hasT2 && !own(t2)) add(t2, t1);
       add(s_, t1);
     }
@@ -120,7 +126,7 @@ class PieceMoves {
       int t1;
       if (!target(all8[i], 1, t1)) continue;
       if (empty(t1)) canPass = true;
-      if (!enemy(t1)) continue;
+      if (!continues(t1)) continue;
       for (int j = 4; j < 8; ++j) {
         const int x = sqX(t1) + all8[j].dx, y = sqY(t1) + all8[j].dy;
         if (!onBoard(x, y)) continue;
@@ -195,6 +201,7 @@ class PieceMoves {
   const Position& pos_;
   const int s_;
   const Color us_;
+  const bool lastRoyal_;  // the opponent has exactly one royal piece
   std::vector<Move>& out_;
 };
 
@@ -213,7 +220,7 @@ std::vector<Move> generateLegal(const Position& pos) {
     const Piece p = pos.board[s];
     if (!p || colorOf(p) != us || frozen[s]) continue;
     raw.clear();
-    PieceMoves(pos, s, raw).generate();
+    PieceMoves(pos, s, theirRoyals == 1, raw).generate();
     std::sort(raw.begin(), raw.end());
     raw.erase(std::unique(raw.begin(), raw.end()), raw.end());
     const KindInfo& ki = info(p);
