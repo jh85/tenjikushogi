@@ -15,6 +15,11 @@ std::vector<Move> generateLegal(const Position& pos);
 
 bool isLegal(const Position& pos, const Move& m);
 
+// Section 10: player c has exactly one royal piece and the opponent, if it
+// were the opponent's turn, would have a legal move after which that royal
+// is gone (captured or burned). Whose turn it is in `pos` does not matter.
+bool inCheck(const Position& pos, Color c);
+
 // Number of leaf nodes at the given depth (no repetition handling).
 uint64_t perft(const Position& pos, int depth);
 

@@ -68,22 +68,27 @@ royal on its first square stops there: it is written `<from><royal>`, and
 tenjiku moves  [SFEN|startpos] [moves...] [--by-piece]
 tenjiku perft  DEPTH [SFEN|startpos] [moves...] [--divide]
 tenjiku show   [SFEN|startpos] [moves...]
+tenjiku play   [--seed N] [--games N] [--max-plies N] [--sfen SFEN] [--quiet] [--show]
 tenjiku batch
 options: --jump-capture any|lower_only  --tetrarch-freeze on|off
 ```
 
 A SFEN may be given as one quoted argument or as separate fields.
 
-`batch` reads one command per line:
+`batch` keeps a game (the position and its history, for repetition) and
+reads one command per line:
 
 | Command | Reply |
 |---|---|
 | `position startpos [moves m1 m2 ...]` | nothing, or `error ...` |
-| `position sfen <fields> [moves ...]` | nothing, or `error ...` (each move is validated) |
-| `legal` | `legal m1 m2 ...` |
+| `position sfen <fields> [moves ...]` | nothing, or `error ...` (each move is validated; none after the game ended) |
+| `legal` | `legal m1 m2 ...` (nothing once the game is over) |
 | `transitions` | `<move> <sfen after the move>` for each legal move, then `end` |
 | `sfen` | `sfen <current position>` |
+| `status` | `status ongoing`, `status win <sente\|gote> <reason>` or `status draw <reason>`; reasons `royal`, `burn`, `noroyals`, `nomoves`, `repetition`, `perpetual` |
 | `move <move>` | `ok` or `error ...` |
 | `perft <depth>` | `perft <nodes>` |
+| `seed <n>` | `ok`; seeds `go random` |
+| `go random` | `bestmove <move>` or `bestmove none` |
 | `display` | diagram |
 | `quit` | — |

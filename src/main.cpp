@@ -1,8 +1,10 @@
-// tenjiku: tenjiku dai shogi legal move generator and perft.
+// tenjiku: tenjiku dai shogi legal move generator, perft and random games.
 //
 //   tenjiku moves  [SFEN|startpos] [moves...] [--by-piece]   list legal moves
 //   tenjiku perft  DEPTH [SFEN|startpos] [moves...] [--divide]
 //   tenjiku show   [SFEN|startpos] [moves...]                 print a diagram
+//   tenjiku play   [--seed N] [--games N] [--max-plies N] [--sfen SFEN]
+//                  [--quiet] [--show]                         random vs random
 //   tenjiku batch                                             line protocol on stdin
 //
 // Any command also takes the rule options of RULES.md section 1:
@@ -19,7 +21,7 @@
 #include <string>
 #include <vector>
 
-#include "movegen.h"
+#include "game.h"
 #include "notation.h"
 
 using namespace tenjiku;
@@ -149,19 +151,100 @@ int cmdPerft(const std::vector<std::string>& args) {
   return 0;
 }
 
+std::string joinMoves(const std::vector<Move>& moves) {
+  std::string s;
+  for (const Move& m : moves) s += (s.empty() ? "" : " ") + moveToUsi(m);
+  return s;
+}
+
+// Random against random (stage 2). Game i of a run uses seed + i - 1.
+int cmdPlay(const std::vector<std::string>& args) {
+  uint64_t seed = 1;
+  int games = 1;
+  long maxPlies = 0;  // 0 = no limit
+  bool quiet = false, show = false;
+  std::string sfen = kStartSfen;
+  for (size_t i = 1; i < args.size(); ++i) {
+    const std::string& a = args[i];
+    auto value = [&]() -> std::string {
+      if (i + 1 >= args.size()) die("missing value for " + a);
+      return args[++i];
+    };
+    if (a == "--seed") seed = std::strtoull(value().c_str(), nullptr, 10);
+    else if (a == "--games") games = std::atoi(value().c_str());
+    else if (a == "--max-plies") maxPlies = std::atol(value().c_str());
+    else if (a == "--sfen") sfen = value();
+    else if (a == "--quiet") quiet = true;
+    else if (a == "--show") show = true;
+    else die("unknown option " + a);
+  }
+  const Position start = parsePositionArg(sfen);
+  std::map<std::string, int> tally;
+  long totalPlies = 0;
+  const auto t0 = std::chrono::steady_clock::now();
+  for (int g = 0; g < games; ++g) {
+    const uint64_t gameSeed = seed + static_cast<uint64_t>(g);
+    bool cutoff = false;
+    const Game game = playRandomGame(start, gameSeed, maxPlies, cutoff);
+    const Status st = game.status();
+    totalPlies += static_cast<long>(game.plies());
+    ++tally[cutoff ? "cutoff" : statusToken(st)];
+    std::cout << "game " << g + 1 << " seed " << gameSeed << ": "
+              << (cutoff ? "cutoff (ply limit reached; an engine setting, not a game result)" : describe(st))
+              << " after " << game.plies() << " plies\n";
+    if (!quiet) {
+      std::cout << "sfen " << toSfen(game.initial()) << "\n"
+                << "moves " << joinMoves(game.moves()) << "\n"
+                << "final " << toSfen(game.current()) << "\n";
+    }
+    if (show) std::cout << diagram(game.current());
+  }
+  if (games > 1) {
+    const double sec = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    std::cout << "summary (" << optionsSummary() << "):";
+    for (const auto& [k, v] : tally) std::cout << " [" << k << "] " << v;
+    std::cout << "\n" << games << " games, " << totalPlies << " plies, " << sec << " s\n";
+  }
+  return 0;
+}
+
+// Builds a game from a start position and moves, validating each move.
+bool buildGame(const Position& start, const std::vector<std::string>& moves, Game& game,
+               std::string& err) {
+  Game g(start);
+  for (const std::string& t : moves) {
+    Move m;
+    if (!parseUsi(t, m)) {
+      err = "unparsable move " + t;
+      return false;
+    }
+    if (!g.play(m)) {
+      err = "illegal move " + t + " in " + toSfen(g.current()) +
+            (g.status().outcome != Outcome::Ongoing ? " (game over)" : "");
+      return false;
+    }
+  }
+  game = std::move(g);
+  return true;
+}
+
 // Line protocol for scripted use (tests, tools). One command per line:
 //   position startpos [moves m1 m2 ...]
 //   position sfen <board> [<b|w> [<order|-> [<n>]]] [moves m1 m2 ...]
-//   legal        -> "legal m1 m2 ..."
+//   legal        -> "legal m1 m2 ..."  (none once the game is over)
 //   transitions  -> one "<move> <sfen after the move>" line per legal move,
 //                   then "end"
 //   sfen         -> "sfen <current position>"
+//   status       -> "status ongoing|win <sente|gote> <reason>|draw <reason>"
 //   move <move>  -> "ok" (or "error ...")
 //   perft <d>    -> "perft <nodes>"
+//   seed <n>     -> "ok"; seeds "go random"
+//   go random    -> "bestmove <move>" or "bestmove none"
 //   display      -> diagram
 //   quit
 int cmdBatch() {
-  Position pos = parsePositionArg("startpos");
+  Game game(parsePositionArg("startpos"));
+  Rng rng(1);
   std::string line;
   while (std::getline(std::cin, line)) {
     std::istringstream in(line);
@@ -193,33 +276,38 @@ int cmdBatch() {
         std::cout << "error bad sfen: " << err << std::endl;
         continue;
       }
-      if (!playMoves(p, moves, err)) {
-        std::cout << "error " << err << std::endl;
-        continue;
-      }
-      pos = p;
+      if (!buildGame(p, moves, game, err)) std::cout << "error " << err << std::endl;
     } else if (cmd == "legal") {
-      std::string s = "legal";
-      for (const Move& m : generateLegal(pos)) s += " " + moveToUsi(m);
-      std::cout << s << std::endl;
+      std::cout << "legal" << (game.legalMoves().empty() ? "" : " ") << joinMoves(game.legalMoves())
+                << std::endl;
     } else if (cmd == "transitions") {
       std::string s;
-      for (const Move& m : generateLegal(pos)) {
-        Position next = pos;
+      for (const Move& m : game.legalMoves()) {
+        Position next = game.current();
         next.apply(m);
         s += moveToUsi(m) + " " + toSfen(next) + "\n";
       }
       std::cout << s << "end" << std::endl;
     } else if (cmd == "sfen") {
-      std::cout << "sfen " << toSfen(pos) << std::endl;
+      std::cout << "sfen " << toSfen(game.current()) << std::endl;
+    } else if (cmd == "status") {
+      std::cout << "status " << statusToken(game.status()) << std::endl;
     } else if (cmd == "move" && tok.size() == 2) {
-      std::string err;
-      if (!playMoves(pos, {tok[1]}, err)) std::cout << "error " << err << std::endl;
+      Move m;
+      if (!parseUsi(tok[1], m)) std::cout << "error unparsable move" << std::endl;
+      else if (!game.play(m)) std::cout << "error illegal move" << std::endl;
       else std::cout << "ok" << std::endl;
     } else if (cmd == "perft" && tok.size() == 2) {
-      std::cout << "perft " << perft(pos, std::atoi(tok[1].c_str())) << std::endl;
+      std::cout << "perft " << perft(game.current(), std::atoi(tok[1].c_str())) << std::endl;
+    } else if (cmd == "seed" && tok.size() == 2) {
+      rng = Rng(std::strtoull(tok[1].c_str(), nullptr, 10));
+      std::cout << "ok" << std::endl;
+    } else if (cmd == "go" && tok.size() == 2 && tok[1] == "random") {
+      const std::vector<Move>& legal = game.legalMoves();
+      if (legal.empty()) std::cout << "bestmove none" << std::endl;
+      else std::cout << "bestmove " << moveToUsi(legal[rng.below(legal.size())]) << std::endl;
     } else if (cmd == "display") {
-      std::cout << diagram(pos) << std::flush;
+      std::cout << diagram(game.current()) << std::flush;
     } else {
       std::cout << "error unknown command" << std::endl;
     }
@@ -232,6 +320,7 @@ void usage() {
                "  tenjiku moves  [SFEN|startpos] [moves...] [--by-piece]\n"
                "  tenjiku perft  DEPTH [SFEN|startpos] [moves...] [--divide]\n"
                "  tenjiku show   [SFEN|startpos] [moves...]\n"
+               "  tenjiku play   [--seed N] [--games N] [--max-plies N] [--sfen SFEN] [--quiet] [--show]\n"
                "  tenjiku batch  (line protocol on stdin, see docs/FORMAT.md)\n"
                "options: --jump-capture any|lower_only  --tetrarch-freeze on|off\n";
 }
@@ -272,6 +361,7 @@ int main(int argc, char** argv) {
   if (cmd == "moves") return cmdMoves(args);
   if (cmd == "perft") return cmdPerft(args);
   if (cmd == "show") return cmdShow(args);
+  if (cmd == "play") return cmdPlay(args);
   if (cmd == "batch") return cmdBatch();
   usage();
   return 2;

@@ -2,6 +2,7 @@
 /tenjiku
 /tests/unit_tests
 /tests/selfcheck
+/tests/gamecheck
 __pycache__/
 
 # separate checkouts used as references (not part of this repository)

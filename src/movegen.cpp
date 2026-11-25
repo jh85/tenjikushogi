@@ -256,6 +256,18 @@ bool isLegal(const Position& pos, const Move& m) {
   return std::binary_search(moves.begin(), moves.end(), m);
 }
 
+bool inCheck(const Position& pos, Color c) {
+  if (pos.royals(c) != 1) return false;
+  Position q = pos;
+  q.sideToMove = ~c;
+  for (const Move& m : generateLegal(q)) {
+    Position r = q;
+    r.apply(m);
+    if (r.royals(c) == 0) return true;
+  }
+  return false;
+}
+
 uint64_t perft(const Position& pos, int depth) {
   if (depth == 0) return 1;
   const std::vector<Move> moves = generateLegal(pos);

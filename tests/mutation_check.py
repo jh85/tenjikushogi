@@ -2,7 +2,7 @@
 """Break one rule at a time in a copy of the engine and check that the
 tests notice. Each mutant is built in a temporary directory together with
 the unmodified tests; it is caught if tests/unit_tests or a short
-tests/selfcheck run fails.
+tests/selfcheck or tests/gamecheck run fails.
 
 Note what each test can see: the slow generator (tests/slow_movegen.cpp)
 shares the piece table (src/types.cpp) and Position::apply with the engine,
@@ -96,6 +96,25 @@ MUTANTS = [
     ("SFEN: dead pawn rejected", "src/notation.cpp",
      "    pos.board[makeSq(x, y)] = makePiece(",
      "    if (k == Pawn && y == (upper ? 0 : 15)) return fail(error, \"dead\");\n    pos.board[makeSq(x, y)] = makePiece("),
+    ("repetition: threefold", "src/game.cpp",
+     "if (occ.size() >= 4) {", "if (occ.size() >= 3) {"),
+    ("repetition: never perpetual check", "src/game.cpp",
+     "      bool all = true;\n      for (size_t i = first;", "      bool all = false;\n      for (size_t i = first;"),
+    ("perpetual check: whole game instead of from the first occurrence", "src/game.cpp",
+     "for (size_t i = first; i <= last && all; ++i)", "for (size_t i = 0; i <= last && all; ++i)"),
+    ("perpetual check by both: the other side wins", "src/game.cpp",
+     "return {winner(p.sideToMove), EndReason::PerpetualCheck};", "return {winner(~p.sideToMove), EndReason::PerpetualCheck};"),
+    ("no royals after burning: not a draw", "src/game.cpp",
+     "    if (sente == 0 && gote == 0) return {Outcome::Draw, EndReason::NoRoyals};\n", ""),
+    ("burn reported as capture", "src/game.cpp",
+     "taken < before.royals(loser)", "taken < 0"),
+    ("no legal move: the side to move wins", "src/game.cpp",
+     "return {winner(~p.sideToMove), EndReason::NoLegalMoves};", "return {winner(p.sideToMove), EndReason::NoLegalMoves};"),
+    ("check with two royals", "src/movegen.cpp",
+     "if (pos.royals(c) != 1) return false;", "if (pos.royals(c) == 0) return false;"),
+    ("random player: one stream for both sides", "src/game.cpp",
+     "RandomPlayer players[2] = {RandomPlayer(derive.next()), RandomPlayer(derive.next())};",
+     "RandomPlayer players[2] = {RandomPlayer(seed), RandomPlayer(seed)};"),
 ]
 
 
@@ -104,18 +123,19 @@ def run(mutant, cxx):
     with tempfile.TemporaryDirectory() as tmp:
         for d in ("src", "tests"):
             shutil.copytree(os.path.join(ROOT, d), os.path.join(tmp, d),
-                            ignore=shutil.ignore_patterns("unit_tests", "selfcheck", "*.py"))
+                            ignore=shutil.ignore_patterns("unit_tests", "selfcheck", "gamecheck", "*.py"))
         target = os.path.join(tmp, path)
         text = open(target).read()
         if text.count(old) != 1:
             return name, "BAD MUTANT (pattern found %d times)" % text.count(old)
         open(target, "w").write(text.replace(old, new))
         src = [os.path.join(tmp, "src", f) for f in
-               ("types.cpp", "position.cpp", "notation.cpp", "movegen.cpp")]
+               ("types.cpp", "position.cpp", "notation.cpp", "movegen.cpp", "game.cpp")]
         lib = src + [os.path.join(tmp, "tests", "slow_movegen.cpp")]
         caught = []
         for prog, args in (("unit_tests", []),
-                           ("selfcheck", ["--games", "3", "--scatter", "300", "--max-plies", "400"])):
+                           ("selfcheck", ["--games", "3", "--scatter", "300", "--max-plies", "400"]),
+                           ("gamecheck", ["--games", "4", "--max-plies", "300"])):
             exe = os.path.join(tmp, prog)
             build = subprocess.run([cxx, "-std=c++17", "-O2", "-I", os.path.join(tmp, "src"), "-o", exe]
                                    + lib + [os.path.join(tmp, "tests", prog + ".cpp")],

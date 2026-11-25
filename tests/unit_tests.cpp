@@ -7,6 +7,7 @@
 #include <map>
 
 #include "check.h"
+#include "game.h"
 #include "slow_movegen.h"
 
 using namespace tenjiku;
@@ -681,6 +682,235 @@ void testPerft() {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Stage 2: section 9 (end of the game) and section 10 (check).
+
+// Plays the moves (each must be legal in an ongoing game) and returns the
+// game.
+Game playAll(const Position& start, const std::vector<std::string>& moves) {
+  Game g(start);
+  for (const std::string& u : moves) {
+    Move m;
+    if (!parseUsi(u, m) || !g.play(m)) {
+      std::printf("FAIL game move %s refused in %s (%s)\n", u.c_str(), toSfen(g.current()).c_str(),
+                  statusToken(g.status()).c_str());
+      ++failures;
+      break;
+    }
+  }
+  return g;
+}
+
+bool ended(const Game& g, Outcome o, EndReason r) {
+  const Status s = g.status();
+  if (s.outcome == o && s.reason == r && g.legalMoves().empty()) return true;
+  std::printf("  got %s after %zu plies\n", statusToken(s).c_str(), g.plies());
+  return false;
+}
+bool ongoing(const Game& g) { return g.status().outcome == Outcome::Ongoing && !g.legalMoves().empty(); }
+
+std::vector<std::string> repeatMoves(const std::vector<std::string>& cycle, int times) {
+  std::vector<std::string> r;
+  for (int i = 0; i < times; ++i) r.insert(r.end(), cycle.begin(), cycle.end());
+  return r;
+}
+
+// 9.1 and 9.2.
+void testRoyalEndings() {
+  for (bool freeze : {true, false}) {
+    OptionScope o(JumpCapture::Any, freeze);
+    // 9.1: the capture wins although the king lands next to the enemy fire
+    // demon; the game is over (no further moves accepted).
+    Position p = make({{"8h", "KI"}, {"8g", "ki"}, {"7f", "fi"}}, Sente, {}, false);
+    Game g = playAll(p, {"8h8g"});
+    CHECK(ended(g, Outcome::SenteWins, EndReason::RoyalCaptured));
+    CHECK(at(g.current(), "8g") == "KI");
+    Move m;
+    CHECK(parseUsi("7f7g", m) && !g.play(m) && g.plies() == 1);
+    // The crown prince is royal: capturing the king alone does not end it.
+    p = make({{"8h", "KI"}, {"8g", "ki"}, {"1a", "+de"}}, Sente, {}, false);
+    g = playAll(p, {"8h8g"});
+    CHECK(ongoing(g));
+    g = playAll(p, {"8h8g", "1a1b", "8g8f"});
+    CHECK(ongoing(g));
+    // A lion's double capture of both royals.
+    p = make({{"8h", "LI"}, {"8g", "ki"}, {"8f", "+de"}, {"16p", "KI"}}, Sente, {}, false);
+    g = playAll(p, {"8h8g8f"});
+    CHECK(ended(g, Outcome::SenteWins, EndReason::RoyalCaptured));
+    // 9.2: moving the last king next to an enemy fire demon is legal and
+    // loses.
+    p = make({{"8h", "KI"}, {"8f", "fi"}, {"2a", "ki"}}, Sente, {}, false);
+    g = playAll(p, {"8h8g"});
+    CHECK(ended(g, Outcome::GoteWins, EndReason::RoyalBurned));
+    // A fire demon burns the last enemy royal.
+    p = make({{"8h", "FI"}, {"8e", "ki"}, {"15p", "KI"}}, Sente, {}, false);
+    g = playAll(p, {"8h8f"});
+    CHECK(ended(g, Outcome::SenteWins, EndReason::RoyalBurned));
+    // Gote's turn: the result is the same with colors swapped.
+    g = playAll(p.flipped(), {squareName(flipSquare(sq("8h"))) + squareName(flipSquare(sq("8f")))});
+    CHECK(ended(g, Outcome::GoteWins, EndReason::RoyalBurned));
+  }
+  // Neither side has a royal after burning: draw. Each fire demon is frozen
+  // by an enemy tetrarch next to the other side's king; the Sente tetrarch
+  // captures the Gote tetrarch, which frees both demons in step 6.
+  OptionScope o(JumpCapture::Any, true);
+  Position p = make({{"12l", "+CH"}, {"12k", "fi"}, {"11j", "KI"}, {"12f", "+ch"}, {"12e", "FI"}, {"13d", "ki"}},
+                    Sente, {"12l", "12f"}, false);
+  Game g = playAll(p, {"12l12f"});
+  CHECK(ended(g, Outcome::Draw, EndReason::NoRoyals));
+  CHECK(at(g.current(), "11j") == "." && at(g.current(), "13d") == "." && at(g.current(), "12f") == "+CH");
+}
+
+// 9.3.
+void testNoLegalMove() {
+  for (bool freeze : {true, false}) {
+    OptionScope o(JumpCapture::Any, freeze);
+    // The king is boxed in by its own dead pieces.
+    Position p = make({{"16a", "KI"}, {"15a", "PA"}, {"16b", "KN"}, {"15b", "KN"}, {"1p", "ki"}}, Sente, {}, false);
+    CHECK(generateLegal(p).empty());
+    CHECK(ended(Game(p), Outcome::GoteWins, EndReason::NoLegalMoves));
+    // The only piece is frozen by an enemy tetrarch.
+    p = make({{"15p", "KI"}, {"14o", "+ch"}, {"2a", "ki"}}, Sente, {}, false);
+    if (freeze) CHECK(ended(Game(p), Outcome::GoteWins, EndReason::NoLegalMoves));
+    else CHECK(ongoing(Game(p)));
+  }
+}
+
+// 9.4.
+void testRepetition() {
+  for (bool freeze : {true, false}) {
+    OptionScope o(JumpCapture::Any, freeze);
+    // Lion passes leave the board unchanged: the start position occurs for
+    // the fourth time after 6 plies.
+    Position p = make({{"8h", "LI"}, {"8c", "li"}});
+    const std::vector<std::string> passes = repeatMoves({"8h8h", "8c8c"}, 3);
+    CHECK(ongoing(playAll(p, std::vector<std::string>(passes.begin(), passes.end() - 1))));
+    CHECK(ended(playAll(p, passes), Outcome::Draw, EndReason::Repetition));
+    // Perpetual check: the rook checks on every move, the king steps aside.
+    // The position after 5c5a occurs at plies 1, 5, 9 and 13; Gote was in
+    // check in every one of its positions in between: Gote wins.
+    p = make({{"5c", "RO"}, {"1a", "ki"}, {"16p", "KI"}}, Sente, {}, false);
+    std::vector<std::string> mv = {"5c5a"};
+    for (const std::string& u : repeatMoves({"1a1b", "5a5b", "1b1a", "5b5a"}, 3)) mv.push_back(u);
+    CHECK(ongoing(playAll(p, std::vector<std::string>(mv.begin(), mv.end() - 1))));
+    Game g = playAll(p, mv);
+    CHECK(ended(g, Outcome::GoteWins, EndReason::PerpetualCheck));
+    CHECK(g.checkedAt(1) && g.checkedAt(3) && !g.checkedAt(2));
+    // Only the positions from the first of the four occurrences count: a
+    // prelude in which Gote is not in check does not matter.
+    p = make({{"5c", "RO"}, {"1a", "ki"}, {"16p", "KI"}, {"8h", "li"}}, Sente, {}, false);
+    mv = {"16p16o", "8h8h", "5c5a"};
+    for (const std::string& u : repeatMoves({"1a1b", "5a5b", "1b1a", "5b5a"}, 3)) mv.push_back(u);
+    g = playAll(p, mv);
+    CHECK(!g.checkedAt(1) && ended(g, Outcome::GoteWins, EndReason::PerpetualCheck));
+    // A cycle in which one Gote position (king on 2b, rook on 5c) is not in
+    // check: the start position recurs at ply 12 and it is a draw.
+    p = make({{"5c", "RO"}, {"1a", "ki"}, {"16p", "KI"}}, Sente, {}, false);
+    mv = repeatMoves({"5c5a", "1a2b", "5a5c", "2b1a"}, 3);
+    CHECK(ongoing(playAll(p, std::vector<std::string>(mv.begin(), mv.end() - 1))));
+    g = playAll(p, mv);
+    CHECK(ended(g, Outcome::Draw, EndReason::Repetition));
+    CHECK(g.checkedAt(1) && !g.checkedAt(3));
+    // Both sides in check in every position: the player to move in the
+    // repeated position (Sente) wins.
+    p = make({{"5a", "RO"}, {"1a", "ki"}, {"5p", "ro"}, {"1p", "KI"}}, Sente, {}, false);
+    const std::vector<std::string> both = repeatMoves({"5a6a", "5p6p", "6a5a", "6p5p"}, 3);
+    g = playAll(p, both);
+    CHECK(ended(g, Outcome::SenteWins, EndReason::PerpetualCheck));
+    g = playAll(p.flipped(), [&] {
+      std::vector<std::string> f;
+      for (const std::string& u : both) {
+        Move m;
+        parseUsi(u, m);
+        f.push_back(moveToUsi(flipMove(m)));
+      }
+      return f;
+    }());
+    CHECK(ended(g, Outcome::GoteWins, EndReason::PerpetualCheck));
+    // The seniority order is part of the position with freezing on: the
+    // tetrarch that moves away and back goes behind the other one, so the
+    // start position (order 8h,3h) never recurs; the position after ply 1
+    // (order 3h,8f) recurs at plies 5, 9 and 13. With freezing off the
+    // start position recurs at ply 12.
+    p = make({{"8h", "+CH"}, {"3h", "+CH"}, {"8c", "li"}}, Sente, {"8h", "3h"});
+    const std::vector<std::string> cyc = repeatMoves({"8h8f", "8c8c", "8f8h", "8c8c"}, 4);
+    if (freeze) {
+      CHECK(ongoing(playAll(p, std::vector<std::string>(cyc.begin(), cyc.begin() + 12))));
+      CHECK(ended(playAll(p, std::vector<std::string>(cyc.begin(), cyc.begin() + 13)), Outcome::Draw,
+                  EndReason::Repetition));
+      CHECK(orderOf(playAll(p, std::vector<std::string>(cyc.begin(), cyc.begin() + 4)).current()) == "3h,8h");
+    } else {
+      CHECK(ended(playAll(p, std::vector<std::string>(cyc.begin(), cyc.begin() + 12)), Outcome::Draw,
+                  EndReason::Repetition));
+    }
+  }
+}
+
+// Section 10.
+void testCheck() {
+  for (JumpCapture jc : {JumpCapture::Any, JumpCapture::LowerOnly})
+    for (bool freeze : {true, false}) {
+      OptionScope o(jc, freeze);
+      // A lion leap; independent of whose turn it is.
+      Position p = make({{"8e", "LI"}, {"8c", "ki"}, {"15p", "KI"}}, Sente, {}, false);
+      CHECK(inCheck(p, Gote) && !inCheck(p, Sente));
+      p.sideToMove = Gote;
+      CHECK(inCheck(p, Gote));
+      // Two royals: never in check, even if one move removes both.
+      p.board[sq("1a")] = makePiece(CrownPrince, Gote);
+      CHECK(!inCheck(p, Gote));
+      p = make({{"8d", "LI"}, {"8c", "ki"}, {"8b", "+de"}, {"15p", "KI"}}, Sente, {}, false);
+      CHECK(!inCheck(p, Gote) && isLegal(p, Move{static_cast<int16_t>(sq("8d")), static_cast<int16_t>(sq("8c")),
+                                                   static_cast<int16_t>(sq("8b")), false}));
+      // A fire demon that can move next to the king gives check (burn).
+      p = make({{"8g", "FI"}, {"8c", "ki"}, {"15p", "KI"}}, Sente, {}, false);
+      CHECK(inCheck(p, Gote));
+      p = make({{"8h", "FI"}, {"8c", "ki"}, {"15p", "KI"}}, Sente, {}, false);
+      CHECK(!inCheck(p, Gote));
+      // A great general's jump-capture of the king: only with `any`;
+      // interposing a lower piece does not help.
+      p = make({{"8h", "GG"}, {"8f", "pa"}, {"8c", "ki"}, {"15p", "KI"}}, Sente, {}, false);
+      CHECK(inCheck(p, Gote) == (jc == JumpCapture::Any));
+      // A frozen piece gives no check.
+      p = make({{"8e", "LI"}, {"9f", "+ch"}, {"8c", "ki"}, {"15p", "KI"}}, Sente, {}, false);
+      CHECK(inCheck(p, Gote) == !freeze);
+    }
+}
+
+// The random player: reproducible, and games end with a result.
+void testRandomGames() {
+  for (bool freeze : {true, false}) {
+    OptionScope o(JumpCapture::Any, freeze);
+    const Position start = fromSfen(kStartSfen);
+    for (uint64_t seed = 1; seed <= 3; ++seed) {
+      bool c1 = false, c2 = false;
+      const Game a = playRandomGame(start, seed, 0, c1), b = playRandomGame(start, seed, 0, c2);
+      CHECK(!c1 && a.moves() == b.moves() && a.status() == b.status());
+      CHECK(a.status().outcome != Outcome::Ongoing && a.legalMoves().empty());
+      // Replaying the record through Game::play gives the same game.
+      Game r(start);
+      bool ok = true;
+      for (const Move& m : a.moves()) ok = ok && r.play(m);
+      CHECK(ok && r.status() == a.status() && r.current().sameState(a.current()));
+      bool cut = false;
+      const Game c = playRandomGame(start, seed, 10, cut);
+      CHECK(cut && c.plies() == 10 && c.status().outcome == Outcome::Ongoing &&
+            std::equal(c.moves().begin(), c.moves().end(), a.moves().begin()));
+    }
+    // Regression values of this engine with the default options
+    // (`tenjiku play --seed 1 --games 2`): a seed must keep reproducing the
+    // same game.
+    if (!freeze) continue;
+    bool cut = false;
+    Game a = playRandomGame(start, 1, 0, cut);
+    CHECK(a.plies() == 148 && statusToken(a.status()) == "win gote royal" &&
+          moveToUsi(a.moves()[0]) == "11m1c" && moveToUsi(a.moves()[1]) == "12c12b" &&
+          moveToUsi(a.moves()[2]) == "12n11m");
+    a = playRandomGame(start, 2, 0, cut);
+    CHECK(a.plies() == 771 && statusToken(a.status()) == "win sente royal");
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -698,6 +928,11 @@ int main() {
   testPromotion();
   testRoyals();
   testPerft();
+  testRoyalEndings();
+  testNoLegalMove();
+  testRepetition();
+  testCheck();
+  testRandomGames();
   std::printf("%d checks, %d failures\n", checks, failures);
   return failures ? 1 : 0;
 }
