@@ -60,7 +60,9 @@ Each written form is generated once (RULES.md 11.3). A move that ends with
 the moving piece burned, or that captures the opponent's last royal piece,
 has no promoting form. A lion-type piece that captures the opponent's last
 royal on its first square stops there: it is written `<from><royal>`, and
-`<from><royal><t2>` (including igui) is not a move.
+`<from><royal><t2>` (including igui) is not a move. A lion-type piece that
+takes another piece first and the last royal second is written
+`<from><t1><royal>`; a tetrarch takes it by igui, `<from><royal><from>`.
 
 ## Command line
 

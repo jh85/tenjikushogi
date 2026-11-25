@@ -161,10 +161,4 @@ The values are the same with `tetrarch_freeze` on and off. They are this
 engine's own values, cross-checked against the slow generator, not
 external reference values.
 
-These are the values recorded in section 12 of RULES.md v1.1.
-
-**Provisional.** A tetrarch's igui of the opponent's last royal
-(`<from><royal><from>`) is generated as a legal move: it captures one piece
-without moving and has no continuation. RULES.md 11.3 says such a capture
-ends the move on the royal's square, while 7.4 forbids the tetrarch to end
-on an adjacent square; this case awaits a decision.
+These are the values recorded in section 12 of RULES.md.

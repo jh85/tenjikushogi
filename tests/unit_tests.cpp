@@ -614,6 +614,8 @@ void testPromotion() {
 }
 
 // Section 9: royals; generation stops when a side has none.
+Game playAll(const Position& start, const std::vector<std::string>& moves);
+
 void testRoyals() {
   Position p = make({{"8h", "RO"}, {"8d", "ki"}, {"3c", "+de"}}, Sente, {}, false);
   p.board[sq("16p")] = makePiece(King, Sente);
@@ -656,12 +658,17 @@ void testRoyals() {
   p.board[sq("16p")] = makePiece(King, Sente);
   m = movesFrom(p, "8h");
   CHECK(has(m, "8h9g") && !has(m, "8h9g10f") && !has(m, "8h9g8h") && !has(m, "8h9g8f"));
-  // The tetrarch's igui is a single capture, not a continuation: it stays
-  // legal against the last royal (provisional, see README).
+  // 11.3: the tetrarch takes the last royal by igui, written
+  // <from><royal><from>; it does not move.
   p = make({{"8h", "+CH"}, {"8g", "ki"}}, Sente, {}, false);
   p.board[sq("16p")] = makePiece(King, Sente);
   m = movesFrom(p, "8h");
   CHECK(has(m, "8h8g8h") && !has(m, "8h8g"));
+  {
+    const Game g = playAll(p, {"8h8g8h"});
+    CHECK(g.status() == (Status{Outcome::SenteWins, EndReason::RoyalCaptured}) && at(g.current(), "8h") == "+CH" &&
+          at(g.current(), "8g") == ".");
+  }
   // The drunk elephant is not royal; its promotion is.
   CHECK(!info(DrunkElephant).royal && info(CrownPrince).royal && info(King).royal);
   CHECK(info(CrownPrince).jumpRank == 4 && info(PromRookGen).jumpRank == 3 &&

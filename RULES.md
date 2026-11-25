@@ -1,6 +1,6 @@
 # Tenjiku Dai Shogi (天竺大将棋) — Adopted Rules
 
-Version 1.1, 2026-11-25. This is the normative rule specification for the C++
+Version 1.2, 2026-11-25. This is the normative rule specification for the C++
 implementation. Tenjiku dai shogi has no official rules; the historical
 sources are terse and modern descriptions disagree. This document fixes one
 rule set. Appendix A records each disputed point, the choice made and why.
@@ -506,11 +506,16 @@ The generator MUST emit each move once:
 * An area move is identified by its start and end squares only.
 * If the moving piece is removed by passive burn (section 5, step 4), the
   promotion choice has no effect. Only the non-promoting form is legal.
-* If a capture leaves the opponent without a royal piece, the move ends on
-  that square: the game is over (section 5, step 2). The move is written
-  `<from><to>` with `<to>` the square of the captured royal, without `+`.
-  A lion-type piece that takes the last royal on its first square has no
-  continuation: `<from><royal><t2>`, including igui, is not a legal move.
+* A capture that leaves the opponent without a royal piece is the last
+  action of the move: the game is over (section 5, step 2), nothing follows
+  that capture, and the move is never written with `+`. The legal forms are:
+  * `<from><royal>` for a capture by displacement, including a lion-type
+    piece that takes the last royal on its first square. Such a piece has no
+    continuation: `<from><royal><t2>`, including igui, is not a legal move.
+  * `<from><t1><royal>` for a lion-type piece that captures another piece on
+    its first square *t1* and the last royal on its second square.
+  * `<from><royal><from>` for a heavenly tetrarch that takes the last royal
+    by igui. The tetrarch does not move, so section 7.4 is not violated.
 
 ## 12. Test values
 
