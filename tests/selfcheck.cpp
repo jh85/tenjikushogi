@@ -30,6 +30,7 @@
 #include <map>
 
 #include "check.h"
+#include "positions.h"
 #include "slow_movegen.h"
 
 using namespace tenjiku;
@@ -37,26 +38,6 @@ using namespace tenjiku::test;
 
 namespace {
 
-class Rng {
- public:
-  explicit Rng(uint64_t seed) : s_(seed) {}
-  uint64_t next() {
-    s_ += 0x9e3779b97f4a7c15ULL;
-    uint64_t z = s_;
-    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
-    z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
-    return z ^ (z >> 31);
-  }
-  uint64_t below(uint64_t n) {
-    const uint64_t limit = UINT64_MAX - UINT64_MAX % n;
-    uint64_t v;
-    do v = next(); while (v >= limit);
-    return v % n;
-  }
-
- private:
-  uint64_t s_;
-};
 
 int reported = 0;
 void report(const std::string& what, const Position& pos, const std::string& detail) {
@@ -170,46 +151,6 @@ std::vector<Move> checkPosition(const Position& pos, bool transitions) {
 // A random dense position: one king (sometimes plus or instead a crown
 // prince) per side and `n` random pieces packed into a window, weighted
 // towards the special pieces.
-Position scatter(Rng& rng) {
-  static const Kind special[] = {Tetrarch, Tetrarch, ChariotSoldier, FireDemon, FireDemon,
-                                 PromBuffalo, WaterBuffalo, ViceGeneral, GreatGeneral,
-                                 BishopGeneral, RookGeneral, PromFalcon, PromEagle,
-                                 PromBishopGen, PromRookGen, Lion, LionHawk, PromKirin,
-                                 PromLion, FreeEagle, PromFreeKing, HornedFalcon, SoaringEagle,
-                                 PromHorse, PromDragon, Kirin, Phoenix, Knight, Pawn, King,
-                                 CrownPrince, DrunkElephant};
-  Position p;
-  p.board.fill(0);
-  const int w = 5 + static_cast<int>(rng.below(8));  // window width/height
-  const int x0 = static_cast<int>(rng.below(kFiles - w + 1)), y0 = static_cast<int>(rng.below(kRanks - w + 1));
-  auto randomSquare = [&](bool window) {
-    while (true) {
-      const int s = window ? makeSq(x0 + static_cast<int>(rng.below(w)), y0 + static_cast<int>(rng.below(w)))
-                           : static_cast<int>(rng.below(kSquares));
-      if (!p.board[s]) return s;
-    }
-  };
-  for (Color c : {Sente, Gote}) {
-    const int r = static_cast<int>(rng.below(4));
-    if (r != 3) p.board[randomSquare(rng.below(2))] = makePiece(King, c);
-    if (r >= 2) p.board[randomSquare(rng.below(2))] = makePiece(CrownPrince, c);
-  }
-  const int n = 4 + static_cast<int>(rng.below(w * w * 3 / 4));
-  for (int i = 0; i < n; ++i) {
-    const Kind k = rng.below(2) ? special[rng.below(sizeof special / sizeof special[0])]
-                                : static_cast<Kind>(rng.below(KindCount));
-    p.board[randomSquare(true)] = makePiece(k, rng.below(2) ? Sente : Gote);
-  }
-  p.sideToMove = rng.below(2) ? Sente : Gote;
-  if (options().tetrarchFreeze) {
-    std::vector<int> t;
-    for (int s = 0; s < kSquares; ++s)
-      if (p.board[s] && info(p.board[s]).tetrarch) t.push_back(s);
-    for (size_t i = t.size(); i > 1; --i) std::swap(t[i - 1], t[rng.below(i)]);
-    for (int s : t) p.order[p.orderLen++] = static_cast<uint8_t>(s);
-  }
-  return p;
-}
 
 }  // namespace
 

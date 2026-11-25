@@ -7,7 +7,8 @@ following [RULES.md](RULES.md), which is normative. It is built in stages:
    with both rule options selectable at run time.
 2. **A random player that plays complete games to a result** (done): the
    end-of-game rules of section 9 and the check of section 10.
-3. A mate checker (BNS).
+3. **A mate checker** (done): BNS search with the check and mate of
+   section 10.
 4. An AlphaZero agent and training loop.
 
 The layout and command line follow [daishogi](https://github.com/jh85/daishogi),
@@ -21,6 +22,8 @@ src/            engine (no dependencies beyond the C++17 standard library)
   notation.*      SFEN and move parsing and output, diagrams
   movegen.*       legal move generator, perft, check (section 10)
   game.*          game record, end of the game (section 9), random player
+  mate.*          mate solver: BNS / pn-dn search (ported from daishogi),
+                  fast exact section 10 predicates
   main.cpp        command-line tool `tenjiku`
 tests/
   unit_tests.cpp  notation, the initial position, section 12, rule examples
@@ -29,6 +32,9 @@ tests/
                   four option settings (see below)
   gamecheck.cpp   game results checked against a reference recomputed from
                   the game record
+  mate_test.cpp   mate solver against exhaustive search, predicates against
+                  the literal definitions
+  positions.h     random test positions (dense, sparse, mating nets)
   mutation_check.py  break one rule at a time; the tests must notice
 docs/FORMAT.md  position and move formats, command-line and batch interface
 ```
@@ -37,10 +43,11 @@ docs/FORMAT.md  position and move formats, command-line and batch interface
 
 ```sh
 make                 # builds ./tenjiku (g++ or clang++ with C++17)
-make test            # unit tests + self-consistency checks (~1 min)
+make test            # unit tests + self-consistency checks (~1.5 min)
 make selfcheck-long SEED=7          # a longer self-consistency run
 make gamecheck-long SEED=7          # a longer game-rule run
-python3 tests/mutation_check.py     # 43 rule mutants; all must be caught
+make mate-test SEED=7               # a longer mate solver run (~1 min)
+python3 tests/mutation_check.py     # 53 rule mutants; all must be caught
 ```
 
 ## Rule options (RULES.md section 1)
@@ -65,6 +72,7 @@ The options are process-wide, as the rule switches of daishogi.
 ./tenjiku play --seed 42                       # one random-vs-random game
 ./tenjiku play --seed 1 --games 1000 --quiet   # 1000 games, results and summary
 ./tenjiku play --seed 7 --max-plies 300 --show # stop after 300 plies, print the board
+./tenjiku mate "<sfen>" --ply 5                # mate search for the side to move
 ./tenjiku batch < commands.txt                 # line protocol, see docs/FORMAT.md
 ```
 
@@ -107,6 +115,39 @@ fourth time. The seniority order is part of the position with
 No game reached repetition or ran without end; uniform random play hardly
 ever repeats a position four times.
 
+## Mate solver (stage 3)
+
+`tenjiku mate [SFEN|startpos] [moves...] [--ply N] [--nodes N] [--pndn]`
+asks whether the side to move (the attacker) can mate. The search is
+daishogi's BNS (branch number search) engine, with an optional
+proof/disproof-number arithmetic; the model is section 10 of RULES.md:
+
+* attacker to move: proved if a legal move leaves the defender without a
+  royal piece; otherwise only checking moves are tried (afterwards the
+  defender has exactly one royal and is in check);
+* defender to move: proved if the defender is mated; otherwise only escapes
+  are tried (afterwards the defender has a royal and is not in check). An
+  escape that takes the attacker's last royal, or that gives the defender a
+  second royal (drunk elephant to crown prince), ends the attack.
+
+So "in check" includes threats to burn the royal, a frozen piece gives no
+check and cannot escape, and interposing a lower-ranked piece does not stop
+a jumping general. The answer is `mate` with a principal variation that is
+re-validated move by move, `nomate` (no checking sequence mates, at any
+length), or `unknown` (the node or ply limit was reached). With `--ply N`,
+nodes are searched to ply N - 1 and a proved mate removes the royal within
+N plies (N + 1 for even N). Repetition and the game history before the root
+are not modelled: a line that returns to a position on the current route is
+not a mate.
+
+The check test does not play out every reply: a royal disappears only by
+capture or by active burn, so only the attacking pieces that could reach a
+royal (or, for fire demons and pieces that promote to one, a square next to
+it) on an empty board are generated, unless an attacking fire demon already
+stands next to the royal. `tests/mate_test` compares it with the literal
+definition. The solver runs at roughly 1,000 nodes/s on full-board
+positions and much faster on sparse ones.
+
 ## Tests
 
 `tests/unit_tests` pins down the notation (every SFEN rejection required by
@@ -141,6 +182,19 @@ replaying only the displacement, repetition by comparing SFEN strings, check
 with the slow generator. The run must reach royal, burn, repetition and
 perpetual-check endings; `noroyals` and `nomoves` are covered by unit tests
 (and `nomoves` also occurs in random play with freezing on).
+
+`tests/mate_test` compares, under all four settings, the fast check, "can
+remove all royals" and mated predicates with the literal section 10
+definitions (every reply played) on dense, sparse and random-game positions;
+and the solver's verdict (BNS and pn/dn, fresh and reused solver) with an
+exhaustive search of the same model, at ply limit 3 on positions near the end
+of random games, sparse positions and random mating nets, and at ply limit 5
+on the mating nets. Every proved mate's line is checked against the
+definitions, and every mate within 3 plies is checked to be a forced win
+under the full game rules (every defender reply). The unit tests add
+hand-made cases: a two-royal defender, escapes that take the attacker's
+royal or create a second royal, freezing, burn threats, zugzwang, and a mate
+that needs ply limit 5.
 
 The slow generator decides each written move separately from the rule
 text: it enumerates king-step paths for area and tetrarch moves, walks

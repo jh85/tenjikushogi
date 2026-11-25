@@ -3,6 +3,7 @@
 /tests/unit_tests
 /tests/selfcheck
 /tests/gamecheck
+/tests/mate_test
 __pycache__/
 
 # separate checkouts used as references (not part of this repository)

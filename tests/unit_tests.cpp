@@ -8,6 +8,7 @@
 
 #include "check.h"
 #include "game.h"
+#include "mate.h"
 #include "slow_movegen.h"
 
 using namespace tenjiku;
@@ -918,6 +919,120 @@ void testRandomGames() {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Stage 3: the mate solver on hand-made positions (RULES.md section 10).
+
+MateAnswer mate(const Position& p, int maxPly, bool pndn = false) {
+  MateSolver s(4);
+  s.setMaxPly(maxPly);
+  s.setPnDnArithmetic(pndn);
+  return s.solve(p, 2000000);
+}
+
+std::string pvOf(const MateAnswer& a) {
+  std::string r;
+  for (const Move& m : a.pv) r += (r.empty() ? "" : " ") + moveToUsi(m);
+  return r;
+}
+
+void testMate() {
+  for (JumpCapture jc : {JumpCapture::Any, JumpCapture::LowerOnly})
+    for (bool freeze : {true, false}) {
+      OptionScope o(jc, freeze);
+      for (bool pndn : {false, true}) {
+        // The rook checks on the back rank; the king is boxed in by its
+        // own pawns.
+        Position p = make({{"5c", "RO"}, {"1a", "ki"}, {"1b", "pa"}, {"2b", "pa"}, {"16p", "KI"}}, Sente, {}, false);
+        MateAnswer a = mate(p, 3, pndn);
+        CHECK(a.result == MateResult::kMate && pvOf(a) == "5c5a");
+        Position q = after(p, "5c5a");
+        CHECK(fastInCheck(q, Gote) && isMated(q) && !isMated(p));
+        // An escape that takes the attacker's last royal refutes it.
+        p.board[sq("16a")] = makePiece(Rook, Gote);
+        CHECK(mate(p, 3, pndn).result != MateResult::kMate);
+        p.board[sq("16a")] = 0;
+        // So does an escape to a second royal: the drunk elephant promotes
+        // to a crown prince, and with two royals Gote is not in check.
+        p.board[sq("8k")] = makePiece(DrunkElephant, Gote);
+        q = after(p, "5c5a");
+        CHECK(!isMated(q) && fastInCheck(q, Gote));
+        CHECK(!fastInCheck(after(q, "8k8l+"), Gote) && after(q, "8k8l+").royals(Gote) == 2);
+        CHECK(mate(p, 3, pndn).result != MateResult::kMate);
+        // A defender with two royals: the lion takes the prince and checks
+        // the king from 3a.
+        p = make({{"5c", "LI"}, {"4b", "+de"}, {"1a", "ki"}, {"1b", "pa"}, {"2b", "pa"}, {"16p", "KI"}}, Sente, {},
+                 false);
+        CHECK(!fastInCheck(p, Gote) && !canRemoveAllRoyals(p));
+        a = mate(p, 3, pndn);
+        CHECK(a.result == MateResult::kMate && a.pv.size() == 1 && a.pv[0].mid == sq("4b"));
+        // Nothing to mate with.
+        p = make({{"5c", "RO"}, {"1a", "ki"}, {"16p", "KI"}}, Sente, {}, false);
+        CHECK(mate(p, 9, pndn).result == MateResult::kNoMate);
+        // Freezing: after 5b2b the frozen king can neither move nor take
+        // the tetrarch (tetrarch_freeze = on); otherwise it takes it.
+        p = make({{"5b", "+CH"}, {"1a", "ki"}, {"16e", "pa"}, {"16p", "KI"}}, Sente, {"5b"}, false);
+        CHECK(!canRemoveAllRoyals(p));
+        CHECK(mate(p, 3, pndn).result == MateResult::kMate);  // several tetrarch mates
+        q = after(p, "5b2b");
+        CHECK(fastInCheck(q, Gote) && isMated(q) == freeze);
+        // A check by burning: the fire demon threatens to move next to the
+        // king; the king is boxed in. Gote to move is mated.
+        p = make({{"1a", "ki"}, {"1b", "pa"}, {"2b", "pa"}, {"2a", "pa"}, {"6a", "FI"}, {"16p", "KI"}}, Gote, {}, false);
+        CHECK(fastInCheck(p, Gote) && inCheck(p, Gote) && isMated(p));
+        // Check by a water buffalo that promotes to a fire demon next to the
+        // king (6g6e+ burns 5d); it cannot take the king otherwise.
+        p = make({{"6g", "WB"}, {"5d", "ki"}, {"16p", "KI"}}, Sente, {}, false);
+        CHECK(canRemoveAllRoyals(p) && fastInCheck(p, Gote) && inCheck(p, Gote) && isLegal(p, [&] {
+                Move m;
+                parseUsi("6g6e+", m);
+                return m;
+              }()));
+        // A frozen fire demon next to the king is freed when another piece
+        // takes the freezing tetrarch (tetrarch_freeze = on); with freezing
+        // off the demon would have burned the king already, and any move
+        // burns it.
+        p = make({{"8d", "FI"}, {"8c", "ki"}, {"9e", "+ch"}, {"9p", "RO"}, {"16p", "KI"}}, Sente, {"9e"}, false);
+        CHECK(canRemoveAllRoyals(p) && fastInCheck(p, Gote) && inCheck(p, Gote));
+        // Zugzwang is not mate: Gote is not in check, though every move
+        // walks into check.
+        p = make({{"1a", "ki"}, {"2p", "RO"}, {"16b", "RO"}, {"16p", "KI"}}, Gote, {}, false);
+        {
+          bool allIntoCheck = true;
+          for (const Move& m : generateLegal(p)) {
+            Position c = p;
+            c.apply(m);
+            allIntoCheck = allIntoCheck && inCheck(c, Gote);
+          }
+          CHECK(allIntoCheck && !fastInCheck(p, Gote) && !isMated(p));
+        }
+        // The fire demon checks from 3b (burning the pawn on 2b); the king's
+        // only flight squares are next to the demon, so moving there loses
+        // the king: no escape, mate.
+        p = make({{"6c", "FI"}, {"1a", "ki"}, {"1b", "pa"}, {"2b", "pa"}, {"16p", "KI"}}, Sente, {}, false);
+        CHECK(!canRemoveAllRoyals(p));
+        q = after(p, "6c3b");
+        CHECK(at(q, "2b") == "." && fastInCheck(q, Gote) && isMated(q));
+        CHECK(mate(p, 3, pndn).result == MateResult::kMate);
+        {
+          MateSolver s(4);
+          s.setMaxPly(3);
+          s.setPnDnArithmetic(pndn);
+          CHECK(s.solveAndInternal(q, 100000).result == MateResult::kMate);
+        }
+        // A mate that needs ply limit 5: two soaring eagles and a promoted
+        // dragon king against the lone Sente king (found by search).
+        p = fromSfen("5ki10/16/16/16/16/16/16/16/16/16/3se12/16/1se14/6KI9/16/9dk6 w");
+        CHECK(mate(p, 3, pndn).result != MateResult::kMate);
+        a = mate(p, 5, pndn);
+        CHECK(a.result == MateResult::kMate && a.pv.size() == 3);
+        CHECK(mate(p, 4, pndn).result == MateResult::kMate);  // the defender's node at ply 3 is searched
+        // The root's side must have a royal on both sides to search.
+        p = make({{"5c", "RO"}, {"16p", "KI"}}, Sente, {}, false);
+        CHECK(mate(p, 3, pndn).result == MateResult::kUnknown);
+      }
+    }
+}
+
 }  // namespace
 
 int main() {
@@ -940,6 +1055,7 @@ int main() {
   testRepetition();
   testCheck();
   testRandomGames();
+  testMate();
   std::printf("%d checks, %d failures\n", checks, failures);
   return failures ? 1 : 0;
 }

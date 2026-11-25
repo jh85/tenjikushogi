@@ -207,47 +207,63 @@ class PieceMoves {
 
 }  // namespace
 
+namespace {
+
+void pieceMoves(const Position& pos, int s, const SquareSet& frozen, int theirRoyals, std::vector<Move>& raw,
+                std::vector<Move>& out) {
+  const Piece p = pos.board[s];
+  const Color us = pos.sideToMove, them = ~us;
+  if (!p || colorOf(p) != us || frozen[s]) return;
+  const Neighbours& nb = neighbours();
+  raw.clear();
+  PieceMoves(pos, s, theirRoyals == 1, raw).generate();
+  std::sort(raw.begin(), raw.end());
+  raw.erase(std::unique(raw.begin(), raw.end()), raw.end());
+  const KindInfo& ki = info(p);
+  for (const Move& m : raw) {
+    out.push_back(m);
+    if (ki.promotesTo < 0) continue;
+    const Piece atTo = m.to != s ? pos.board[m.to] : Piece{0};
+    const Piece atMid = m.mid != kNoSquare ? pos.board[m.mid] : Piece{0};
+    const bool captures = atTo || atMid;
+    const bool eligible = inZone(s, us) ? captures : inZone(m.to, us);
+    if (!eligible) continue;
+    // 11.3: no promoting form if the game ends in step 2 ...
+    const int royalsTaken = (atTo && info(atTo).royal) + (atMid && info(atMid).royal);
+    if (royalsTaken == theirRoyals) continue;
+    // ... or if the piece is removed by passive burn (step 4).
+    bool burned = false;
+    for (int j = 0; j < nb.n[m.to] && !burned; ++j) {
+      const int t = nb.sq[m.to][j];
+      const Piece q = pos.board[t];
+      burned = q && colorOf(q) == them && info(q).fire && !frozen[t] && t != m.mid;
+    }
+    if (burned) continue;
+    Move pm = m;
+    pm.promote = true;
+    out.push_back(pm);
+  }
+}
+
+}  // namespace
+
+void generatePieceMoves(const Position& pos, int s, const SquareSet& frozen, int theirRoyals,
+                        std::vector<Move>& out) {
+  std::vector<Move> raw;
+  pieceMoves(pos, s, frozen, theirRoyals, raw, out);
+}
+
 std::vector<Move> generateLegal(const Position& pos) {
   std::vector<Move> out;
   const Color us = pos.sideToMove, them = ~us;
   const int theirRoyals = pos.royals(them);
   if (theirRoyals == 0 || pos.royals(us) == 0) return out;
   const SquareSet frozen = frozenSquares(pos);
-  const Neighbours& nb = neighbours();
+  out.reserve(256);
   std::vector<Move> raw;
-  raw.reserve(256);
-  for (int s = 0; s < kSquares; ++s) {
-    const Piece p = pos.board[s];
-    if (!p || colorOf(p) != us || frozen[s]) continue;
-    raw.clear();
-    PieceMoves(pos, s, theirRoyals == 1, raw).generate();
-    std::sort(raw.begin(), raw.end());
-    raw.erase(std::unique(raw.begin(), raw.end()), raw.end());
-    const KindInfo& ki = info(p);
-    for (const Move& m : raw) {
-      out.push_back(m);
-      if (ki.promotesTo < 0) continue;
-      const Piece atTo = m.to != s ? pos.board[m.to] : Piece{0};
-      const Piece atMid = m.mid != kNoSquare ? pos.board[m.mid] : Piece{0};
-      const bool captures = atTo || atMid;
-      const bool eligible = inZone(s, us) ? captures : inZone(m.to, us);
-      if (!eligible) continue;
-      // 11.3: no promoting form if the game ends in step 2 ...
-      const int royalsTaken = (atTo && info(atTo).royal) + (atMid && info(atMid).royal);
-      if (royalsTaken == theirRoyals) continue;
-      // ... or if the piece is removed by passive burn (step 4).
-      bool burned = false;
-      for (int j = 0; j < nb.n[m.to] && !burned; ++j) {
-        const int t = nb.sq[m.to][j];
-        const Piece q = pos.board[t];
-        burned = q && colorOf(q) == them && info(q).fire && !frozen[t] && t != m.mid;
-      }
-      if (burned) continue;
-      Move pm = m;
-      pm.promote = true;
-      out.push_back(pm);
-    }
-  }
+  raw.reserve(128);
+  for (int s = 0; s < kSquares; ++s)
+    if (pos.board[s] && colorOf(pos.board[s]) == us) pieceMoves(pos, s, frozen, theirRoyals, raw, out);
   return out;
 }
 

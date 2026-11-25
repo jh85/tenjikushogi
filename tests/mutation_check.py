@@ -2,7 +2,7 @@
 """Break one rule at a time in a copy of the engine and check that the
 tests notice. Each mutant is built in a temporary directory together with
 the unmodified tests; it is caught if tests/unit_tests or a short
-tests/selfcheck or tests/gamecheck run fails.
+tests/selfcheck, tests/gamecheck or tests/mate_test run fails.
 
 Note what each test can see: the slow generator (tests/slow_movegen.cpp)
 shares the piece table (src/types.cpp) and Position::apply with the engine,
@@ -57,15 +57,15 @@ MUTANTS = [
     ("tetrarch: no igui", "src/movegen.cpp",
      "      if (enemy(v)) add(s_, v);  // igui", ""),
     ("promotion: allowed when the mover is burned", "src/movegen.cpp",
-     "      if (burned) continue;", ""),
+     "    if (burned) continue;", ""),
     ("promotion: burn by a demon captured on the first square", "src/movegen.cpp",
      " && t != m.mid;", ";"),
     ("promotion: allowed on the last royal", "src/movegen.cpp",
-     "      if (royalsTaken == theirRoyals) continue;", ""),
+     "    if (royalsTaken == theirRoyals) continue;", ""),
     ("promotion: any move touching the zone", "src/movegen.cpp",
      "inZone(s, us) ? captures : inZone(m.to, us)", "inZone(s, us) || inZone(m.to, us)"),
     ("frozen pieces may move", "src/movegen.cpp",
-     "if (!p || colorOf(p) != us || frozen[s]) continue;", "if (!p || colorOf(p) != us) continue;"),
+     "if (!p || colorOf(p) != us || frozen[s]) return;", "if (!p || colorOf(p) != us) return;"),
     ("freezing: seniority ignored", "src/position.cpp",
      "      if (active[t] && colorOf(pos.board[t]) != c) ok = false;", ""),
     ("passive burn by a frozen demon", "src/position.cpp",
@@ -115,6 +115,28 @@ MUTANTS = [
     ("random player: one stream for both sides", "src/game.cpp",
      "RandomPlayer players[2] = {RandomPlayer(derive.next()), RandomPlayer(derive.next())};",
      "RandomPlayer players[2] = {RandomPlayer(seed), RandomPlayer(seed)};"),
+    ("check: burns ignored", "src/mate.cpp",
+     "    if (!candidate && fireAfter(pos, m))", "    if (false)"),
+    ("check: fire demon already next to the royal ignored", "src/mate.cpp",
+     "    bool candidate = demonNext || hits(m);", "    bool candidate = hits(m);"),
+    ("check: reach of lion-types radius 1", "src/mate.cpp",
+     "            if (r <= 2) set(dx, dy);", "            if (r <= 1) set(dx, dy);"),
+    ("check: tetrarch skip lines not reached", "src/mate.cpp",
+     "      if (mv.tetrarch)\n        for (Dir d", "      if (false)\n        for (Dir d"),
+    ("check: promotion to fire demon ignored", "src/mate.cpp",
+     "const bool fire = ki.fire || (ki.promotesTo >= 0 && info(static_cast<Kind>(ki.promotesTo)).fire);",
+     "const bool fire = ki.fire;"),
+    ("check: two royals", "src/mate.cpp",
+     "bool fastInCheck(const Position& pos, Color c) {\n  if (pos.royals(c) != 1) return false;",
+     "bool fastInCheck(const Position& pos, Color c) {\n  if (pos.royals(c) == 0) return false;"),
+    ("mated without check", "src/mate.cpp",
+     "  if (!fastInCheck(pos, us)) return false;\n  for", "  for"),
+    ("mate: losing the royal counts as an escape", "src/mate.cpp",
+     "    if (c.royals(d) == 0) continue;\n    if (c.royals(a) == 0) {", "    if (c.royals(a) == 0) {"),
+    ("mate: non-checking attacker moves", "src/mate.cpp",
+     "    if (fastInCheck(c, d)) out.push_back", "    out.push_back"),
+    ("mate: ply limit one short", "src/mate.cpp",
+     "const bool atLimit = ply + 1 >= maxPly_;", "const bool atLimit = ply + 2 >= maxPly_;"),
 ]
 
 
@@ -123,19 +145,20 @@ def run(mutant, cxx):
     with tempfile.TemporaryDirectory() as tmp:
         for d in ("src", "tests"):
             shutil.copytree(os.path.join(ROOT, d), os.path.join(tmp, d),
-                            ignore=shutil.ignore_patterns("unit_tests", "selfcheck", "gamecheck", "*.py"))
+                            ignore=shutil.ignore_patterns("unit_tests", "selfcheck", "gamecheck", "mate_test", "*.py"))
         target = os.path.join(tmp, path)
         text = open(target).read()
         if text.count(old) != 1:
             return name, "BAD MUTANT (pattern found %d times)" % text.count(old)
         open(target, "w").write(text.replace(old, new))
         src = [os.path.join(tmp, "src", f) for f in
-               ("types.cpp", "position.cpp", "notation.cpp", "movegen.cpp", "game.cpp")]
+               ("types.cpp", "position.cpp", "notation.cpp", "movegen.cpp", "game.cpp", "mate.cpp")]
         lib = src + [os.path.join(tmp, "tests", "slow_movegen.cpp")]
         caught = []
         for prog, args in (("unit_tests", []),
                            ("selfcheck", ["--games", "3", "--scatter", "300", "--max-plies", "400"]),
-                           ("gamecheck", ["--games", "4", "--max-plies", "300"])):
+                           ("gamecheck", ["--games", "4", "--max-plies", "300"]),
+                           ("mate_test", ["--games", "2", "--positions", "60", "--deep", "6"])):
             exe = os.path.join(tmp, prog)
             build = subprocess.run([cxx, "-std=c++17", "-O2", "-I", os.path.join(tmp, "src"), "-o", exe]
                                    + lib + [os.path.join(tmp, "tests", prog + ".cpp")],

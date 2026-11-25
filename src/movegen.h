@@ -15,6 +15,13 @@ std::vector<Move> generateLegal(const Position& pos);
 
 bool isLegal(const Position& pos, const Move& m);
 
+// The legal moves of the piece on s (appended to `out`, sorted): what
+// generateLegal emits for that piece. Nothing unless it belongs to the side
+// to move and is not frozen. `frozen` = frozenSquares(pos), `theirRoyals`
+// = the opponent's royal count; both sides must have a royal piece.
+void generatePieceMoves(const Position& pos, int s, const SquareSet& frozen, int theirRoyals,
+                        std::vector<Move>& out);
+
 // Section 10: player c has exactly one royal piece and the opponent, if it
 // were the opponent's turn, would have a legal move after which that royal
 // is gone (captured or burned). Whose turn it is in `pos` does not matter.

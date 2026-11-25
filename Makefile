@@ -1,14 +1,15 @@
 CXX ?= g++
 CXXFLAGS ?= -std=c++17 -O2 -Wall -Wextra -Wpedantic
 
-SRC := src/types.cpp src/position.cpp src/notation.cpp src/movegen.cpp src/game.cpp
-HDR := src/types.h src/position.h src/notation.h src/movegen.h src/game.h
+SRC := src/types.cpp src/position.cpp src/notation.cpp src/movegen.cpp src/game.cpp src/mate.cpp
+HDR := src/types.h src/position.h src/notation.h src/movegen.h src/game.h src/mate.h
 BIN := tenjiku
 UNIT := tests/unit_tests
 SELF := tests/selfcheck
 GAMECHECK := tests/gamecheck
+MATETEST := tests/mate_test
 TESTLIB := tests/slow_movegen.cpp
-TESTHDR := tests/slow_movegen.h tests/check.h
+TESTHDR := tests/slow_movegen.h tests/check.h tests/positions.h
 
 all: $(BIN)
 
@@ -24,12 +25,16 @@ $(SELF): $(SRC) $(TESTLIB) tests/selfcheck.cpp $(HDR) $(TESTHDR)
 $(GAMECHECK): $(SRC) $(TESTLIB) tests/gamecheck.cpp $(HDR) $(TESTHDR)
 	$(CXX) $(CXXFLAGS) -Isrc -o $@ $(SRC) $(TESTLIB) tests/gamecheck.cpp
 
+$(MATETEST): $(SRC) $(TESTLIB) tests/mate_test.cpp $(HDR) $(TESTHDR)
+	$(CXX) $(CXXFLAGS) -Isrc -o $@ $(SRC) $(TESTLIB) tests/mate_test.cpp
+
 # Unit tests (rule examples, section 12 values, notation) and the
 # self-consistency checks (perft, random games, independent generator).
-test: $(BIN) $(UNIT) $(SELF) $(GAMECHECK)
+test: $(BIN) $(UNIT) $(SELF) $(GAMECHECK) $(MATETEST)
 	./$(UNIT)
 	./$(SELF)
 	./$(GAMECHECK)
+	./$(MATETEST)
 
 # Longer self-consistency run. Usage: make selfcheck-long SEED=7
 SEED ?= 1
@@ -40,12 +45,16 @@ selfcheck-long: $(SELF)
 gamecheck-long: $(GAMECHECK)
 	./$(GAMECHECK) --seed $(SEED) --games 300
 
+# Longer mate solver run. Usage: make mate-test SEED=7
+mate-test: $(MATETEST)
+	./$(MATETEST) --seed $(SEED) --games 30 --positions 1500 --deep 60
+
 # Random games. Usage: make play SEED=42 GAMES=3
 GAMES ?= 1
 play: $(BIN)
 	./$(BIN) play --seed $(SEED) --games $(GAMES)
 
 clean:
-	rm -f $(BIN) $(UNIT) $(SELF) $(GAMECHECK)
+	rm -f $(BIN) $(UNIT) $(SELF) $(GAMECHECK) $(MATETEST)
 
-.PHONY: all test selfcheck-long gamecheck-long play clean
+.PHONY: all test selfcheck-long gamecheck-long mate-test play clean

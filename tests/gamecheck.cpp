@@ -24,6 +24,7 @@
 #include <map>
 
 #include "check.h"
+#include "positions.h"
 #include "game.h"
 #include "slow_movegen.h"
 
@@ -115,40 +116,6 @@ class Reference {
   std::vector<int8_t> checked_;
 };
 
-// A sparse random position: one or two royals per side and a few strong
-// pieces, placed anywhere.
-Position sparse(Rng& rng) {
-  static const Kind kinds[] = {Lion,       Rook,       FireDemon,  Tetrarch,  GreatGeneral, HornedFalcon,
-                               FreeEagle,  ViceGeneral, Pawn,      Dog,       BishopGeneral, RookGeneral,
-                               LionHawk,   SoaringEagle, WaterBuffalo, Knight, Lance,       Iron};
-  Position p;
-  p.board.fill(0);
-  auto place = [&](Kind k, Color c) {
-    for (;;) {
-      const int s = static_cast<int>(rng.below(kSquares));
-      if (p.board[s]) continue;
-      p.board[s] = makePiece(k, c);
-      return s;
-    }
-  };
-  std::vector<int> tetrarchs;
-  for (Color c : {Sente, Gote}) {
-    place(King, c);
-    if (rng.below(4) == 0) place(CrownPrince, c);
-    const int n = 1 + static_cast<int>(rng.below(4));
-    for (int i = 0; i < n; ++i) {
-      const Kind k = kinds[rng.below(sizeof kinds / sizeof kinds[0])];
-      const int s = place(k, c);
-      if (info(k).tetrarch) tetrarchs.push_back(s);
-    }
-  }
-  if (options().tetrarchFreeze) {
-    for (size_t i = tetrarchs.size(); i > 1; --i) std::swap(tetrarchs[i - 1], tetrarchs[rng.below(i)]);
-    for (int s : tetrarchs) p.order[p.orderLen++] = static_cast<uint8_t>(s);
-  }
-  p.sideToMove = rng.below(2) ? Gote : Sente;
-  return p;
-}
 
 // Undoes its own previous move with probability 3/4 when that is legal.
 Move shuffle(const Game& g, Rng& rng) {

@@ -5,6 +5,8 @@
 //   tenjiku show   [SFEN|startpos] [moves...]                 print a diagram
 //   tenjiku play   [--seed N] [--games N] [--max-plies N] [--sfen SFEN]
 //                  [--quiet] [--show]                         random vs random
+//   tenjiku mate   [SFEN|startpos] [moves...] [--ply N] [--nodes N] [--pndn]
+//                                                             mate search (BNS)
 //   tenjiku batch                                             line protocol on stdin
 //
 // Any command also takes the rule options of RULES.md section 1:
@@ -22,6 +24,7 @@
 #include <vector>
 
 #include "game.h"
+#include "mate.h"
 #include "notation.h"
 
 using namespace tenjiku;
@@ -208,6 +211,41 @@ int cmdPlay(const std::vector<std::string>& args) {
   return 0;
 }
 
+const char* mateResultName(MateResult r) {
+  return r == MateResult::kMate ? "mate" : r == MateResult::kNoMate ? "nomate" : "unknown";
+}
+
+// Mate search (stage 3): the side to move attacks.
+int cmdMate(const std::vector<std::string>& args) {
+  int maxPly = 41;
+  size_t nodes = 2000000;
+  bool pndn = false;
+  std::vector<std::string> rest{"mate"};
+  for (size_t i = 1; i < args.size(); ++i) {
+    const std::string& a = args[i];
+    auto value = [&]() -> std::string {
+      if (i + 1 >= args.size()) die("missing value for " + a);
+      return args[++i];
+    };
+    if (a == "--ply") maxPly = std::atoi(value().c_str());
+    else if (a == "--nodes") nodes = std::strtoull(value().c_str(), nullptr, 10);
+    else if (a == "--pndn") pndn = true;
+    else rest.push_back(a);
+  }
+  const Position pos = positionFromArgs(rest, 1);
+  MateSolver solver;
+  solver.setMaxPly(maxPly);
+  solver.setPnDnArithmetic(pndn);
+  const auto t0 = std::chrono::steady_clock::now();
+  const MateAnswer ans = solver.solve(pos, nodes);
+  const double sec = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+  std::cout << mateResultName(ans.result);
+  if (ans.result == MateResult::kMate) std::cout << " in " << ans.matePly << " plies: " << joinMoves(ans.pv);
+  std::cout << "\n(" << ans.nodes << " nodes, " << sec << " s, ply limit " << maxPly << ", "
+            << (pndn ? "pn/dn" : "bns") << ", " << optionsSummary() << ")\n";
+  return 0;
+}
+
 // Builds a game from a start position and moves, validating each move.
 bool buildGame(const Position& start, const std::vector<std::string>& moves, Game& game,
                std::string& err) {
@@ -240,6 +278,7 @@ bool buildGame(const Position& start, const std::vector<std::string>& moves, Gam
 //   perft <d>    -> "perft <nodes>"
 //   seed <n>     -> "ok"; seeds "go random"
 //   go random    -> "bestmove <move>" or "bestmove none"
+//   mate <ply> <nodes> -> "mate mate|nomate|unknown [pv...]" (side to move attacks)
 //   display      -> diagram
 //   quit
 int cmdBatch() {
@@ -306,6 +345,12 @@ int cmdBatch() {
       const std::vector<Move>& legal = game.legalMoves();
       if (legal.empty()) std::cout << "bestmove none" << std::endl;
       else std::cout << "bestmove " << moveToUsi(legal[rng.below(legal.size())]) << std::endl;
+    } else if (cmd == "mate" && tok.size() == 3) {
+      MateSolver solver;
+      solver.setMaxPly(std::atoi(tok[1].c_str()));
+      const MateAnswer ans = solver.solve(game.current(), std::strtoull(tok[2].c_str(), nullptr, 10));
+      std::cout << "mate " << mateResultName(ans.result) << (ans.pv.empty() ? "" : " ") << joinMoves(ans.pv)
+                << std::endl;
     } else if (cmd == "display") {
       std::cout << diagram(game.current()) << std::flush;
     } else {
@@ -321,6 +366,7 @@ void usage() {
                "  tenjiku perft  DEPTH [SFEN|startpos] [moves...] [--divide]\n"
                "  tenjiku show   [SFEN|startpos] [moves...]\n"
                "  tenjiku play   [--seed N] [--games N] [--max-plies N] [--sfen SFEN] [--quiet] [--show]\n"
+               "  tenjiku mate   [SFEN|startpos] [moves...] [--ply N] [--nodes N] [--pndn]\n"
                "  tenjiku batch  (line protocol on stdin, see docs/FORMAT.md)\n"
                "options: --jump-capture any|lower_only  --tetrarch-freeze on|off\n";
 }
@@ -362,6 +408,7 @@ int main(int argc, char** argv) {
   if (cmd == "perft") return cmdPerft(args);
   if (cmd == "show") return cmdShow(args);
   if (cmd == "play") return cmdPlay(args);
+  if (cmd == "mate") return cmdMate(args);
   if (cmd == "batch") return cmdBatch();
   usage();
   return 2;

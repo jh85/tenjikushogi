@@ -71,6 +71,7 @@ tenjiku moves  [SFEN|startpos] [moves...] [--by-piece]
 tenjiku perft  DEPTH [SFEN|startpos] [moves...] [--divide]
 tenjiku show   [SFEN|startpos] [moves...]
 tenjiku play   [--seed N] [--games N] [--max-plies N] [--sfen SFEN] [--quiet] [--show]
+tenjiku mate   [SFEN|startpos] [moves...] [--ply N] [--nodes N] [--pndn]
 tenjiku batch
 options: --jump-capture any|lower_only  --tetrarch-freeze on|off
 ```
@@ -92,5 +93,6 @@ reads one command per line:
 | `perft <depth>` | `perft <nodes>` |
 | `seed <n>` | `ok`; seeds `go random` |
 | `go random` | `bestmove <move>` or `bestmove none` |
+| `mate <ply> <nodes>` | `mate mate <pv...>`, `mate nomate` or `mate unknown` (the side to move attacks) |
 | `display` | diagram |
 | `quit` | — |
