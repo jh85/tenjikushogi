@@ -1,0 +1,87 @@
+# Tenjiku shogi position and move formats
+
+The normative definitions are in [RULES.md](../RULES.md), sections 2, 3.1
+and 11. This file describes the implementation's interfaces.
+
+## Board coordinates
+
+Files 1–16 from Sente's right to Sente's left, ranks `a`–`p` from Gote's
+back rank to Sente's. A square is the file number and the rank letter:
+`9p` is Sente's king, `8a` Gote's. Internally a square is `y * 16 + x` with
+`x = file - 1` and `y = rank letter - 'a'`.
+
+## Piece codes
+
+Two letters, uppercase for Sente and lowercase for Gote; a promoted piece is
+`+` and the code of its origin. The 36 unpromoted codes are those of table
+3.2 of RULES.md; the 30 promoted codes are `+DE`, `+GO`, `+SI`, `+CO`,
+`+IR`, `+FL`, `+BT`, `+KN`, `+LA`, `+RC`, `+PA`, `+DO`, `+KR`, `+PH`,
+`+SM`, `+VM`, `+BI`, `+RO`, `+DH`, `+DK`, `+FK`, `+SS`, `+VS`, `+CH`,
+`+WB`, `+HF`, `+SE`, `+LI`, `+BG`, `+RG`. `KI`, `LH`, `FE`, `VG`, `GG` and
+`FI` do not promote. `HT` and `MG` are reserved and rejected.
+
+## SFEN
+
+```
+<board> <side to move> <tetrarch order> <move number>
+```
+
+Fields 2–4 may be omitted (defaults `b - 1`). The tetrarch order lists the
+squares of all tetrarchs, most senior first, separated by commas, or is
+`-`. With `tetrarch_freeze = on` it must list every tetrarch on the board
+exactly once (so `-` is rejected when there are tetrarchs). With
+`tetrarch_freeze = off` there is no seniority: `-` is written, and on input
+`-` or a valid complete order is accepted and the order is ignored.
+
+The parser rejects a single letter, a mixed-case code, an unknown or
+reserved code, `+` on a piece that cannot promote, `++`, a rank that does
+not add up to 16 squares, a board without exactly 16 ranks, a bad side to
+move, a bad tetrarch order and a move number below 1. Dead pieces (an
+unpromoted pawn, lance or iron general on the last rank, a knight on the
+last two ranks) are accepted.
+
+The initial position, `startpos` on the command line:
+
+```
+laknflircosigodekigosicoirflknla/rc1chch1btphfklikrbt1chch1rc/ssvsbidhdkwbfifelhfiwbdkdhbivsss/smvmrohfsebgrgvgggrgbgsehfrovmsm/papapapapapapapapapapapapapapapa/4do6do4/16/16/16/16/4DO6DO4/PAPAPAPAPAPAPAPAPAPAPAPAPAPAPAPA/SMVMROHFSEBGRGGGVGRGBGSEHFROVMSM/SSVSBIDHDKWBFILHFEFIWBDKDHBIVSSS/RC1CHCH1BTKRLIFKPHBT1CHCH1RC/LAKNFLIRCOSIGOKIDEGOSICOIRFLKNLA b - 1
+```
+
+## Moves
+
+| Form | Meaning | Example |
+|---|---|---|
+| `<from><to>` | any move without a capture on a first square: step, slide, leap, jump-slide, area move, tetrarch move | `8m14g` |
+| `<from><to>+` | the same, promoting | `10m10e+` |
+| `<from><t1><to>` | lion-type capture on `t1`, then a second step | `9o8n7m` |
+| `<from><victim><from>` | igui by a lion-type piece or a tetrarch | `9o8n9o` |
+| `<from><from>` | pass | `9o9o` |
+
+Each written form is generated once (RULES.md 11.3). A move that ends with
+the moving piece burned, or that captures the opponent's last royal piece,
+has no promoting form.
+
+## Command line
+
+```
+tenjiku moves  [SFEN|startpos] [moves...] [--by-piece]
+tenjiku perft  DEPTH [SFEN|startpos] [moves...] [--divide]
+tenjiku show   [SFEN|startpos] [moves...]
+tenjiku batch
+options: --jump-capture any|lower_only  --tetrarch-freeze on|off
+```
+
+A SFEN may be given as one quoted argument or as separate fields.
+
+`batch` reads one command per line:
+
+| Command | Reply |
+|---|---|
+| `position startpos [moves m1 m2 ...]` | nothing, or `error ...` |
+| `position sfen <fields> [moves ...]` | nothing, or `error ...` (each move is validated) |
+| `legal` | `legal m1 m2 ...` |
+| `transitions` | `<move> <sfen after the move>` for each legal move, then `end` |
+| `sfen` | `sfen <current position>` |
+| `move <move>` | `ok` or `error ...` |
+| `perft <depth>` | `perft <nodes>` |
+| `display` | diagram |
+| `quit` | — |

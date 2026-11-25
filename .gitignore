@@ -1,0 +1,9 @@
+# build outputs
+/tenjiku
+/tests/unit_tests
+/tests/selfcheck
+__pycache__/
+
+# separate checkouts used as references (not part of this repository)
+/daishogi/
+/chushogi/

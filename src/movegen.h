@@ -1,0 +1,21 @@
+// Legal move generation for tenjiku dai shogi (RULES.md sections 4-8, 11.3).
+
+#pragma once
+
+#include <vector>
+
+#include "position.h"
+
+namespace tenjiku {
+
+// All legal moves of the side to move, sorted, each written form once
+// (11.3). Empty when either side has no royal piece left (the game is
+// over). Repetition is a property of the game history, not of the position.
+std::vector<Move> generateLegal(const Position& pos);
+
+bool isLegal(const Position& pos, const Move& m);
+
+// Number of leaf nodes at the given depth (no repetition handling).
+uint64_t perft(const Position& pos, int depth);
+
+}  // namespace tenjiku
