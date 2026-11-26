@@ -237,6 +237,7 @@ error of a rate near 50% is 1.4 points.
   same picture: `any` 74% of games within 20 plies, `lower_only` 0.
 
 These games come from a nearly untrained network: the policy loss fell
-only from 4.07 to 3.99 (`any`) and from 5.24 to 4.87 (`lower_only`).
+only from 4.02 to 3.95 (`any`) and from 5.18 to 4.82 (`lower_only`),
+measured at the end of the first and last iterations.
 The numbers mostly show what search with exact rule terminals does on top
 of a weak prior. They are not estimates of the rules' balance.
