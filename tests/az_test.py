@@ -188,8 +188,18 @@ def check_rules(tmp, rec_any, rec_lower):
                         "--init-from", str(ck), "--steps", "1"], capture_output=True, text=True)
     check(r.returncode != 0 and "RuleMismatch" in r.stderr, "trainer refuses records of other rules")
     # Training lowers the loss on a fixed batch.
-    buf = B.Buffer([str(rec_lower)], M.rules_of(state))
+    for c in rec_lower.rglob("*.npz"):
+        c.unlink()
+    buf = B.Buffer([str(rec_lower)], M.rules_of(state))  # from JSON, writes the cache
     check(len(buf) > 0, "buffer has samples")
+    cached = B.Buffer([str(rec_lower)], M.rules_of(state))
+    check(len(cached) == len(buf) and all(np.array_equal(x, y) for x, y in zip(buf.packed, cached.packed))
+          and all(np.array_equal(x, y) for x, y in zip(buf.idx, cached.idx))
+          and all(np.array_equal(x, y) for x, y in zip(buf.p, cached.p))
+          and np.array_equal(buf.z, cached.z) and np.array_equal(buf.progress, cached.progress),
+          "cached buffer = parsed buffer")
+    n_json = sum(len(json.loads(f.read_text())["samples"]) for f in rec_lower.rglob("game_*.json"))
+    check(len(buf) == n_json, "buffer holds every sample")
     torch.manual_seed(1)
     net = M.TenjikuNet(16, 1)
     opt = torch.optim.Adam(net.parameters(), 3e-3)

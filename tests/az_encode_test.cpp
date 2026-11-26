@@ -31,6 +31,8 @@ using namespace tenjiku;
 
 namespace {
 
+int withOrder = 0;  // positions with two or more tetrarchs
+
 int mirrorDir(int d) {
   static const int dx[8] = {-1, 0, 1, -1, 1, -1, 0, 1}, dy[8] = {-1, -1, -1, 0, 0, 1, 1, 1};
   for (int j = 0; j < 8; ++j)
@@ -85,8 +87,33 @@ void checkPosition(const Position& pos, int ply) {
     bits &= ((packed[i / 8] >> (7 - i % 8)) & 1) == (a[i] != 0.f);
   CHECK(bits);
   // Rule planes.
-  CHECK(a[137 * az::kBoard] == (options().jumpCapture == JumpCapture::Any ? 1.f : 0.f));
-  CHECK(a[138 * az::kBoard] == (options().tetrarchFreeze ? 1.f : 0.f));
+  CHECK(a[az::kJumpAnyPlane * az::kBoard] == (options().jumpCapture == JumpCapture::Any ? 1.f : 0.f));
+  CHECK(a[az::kFreezeOnPlane * az::kBoard] == (options().tetrarchFreeze ? 1.f : 0.f));
+  // Seniority planes: exactly the order, rank by rank; every tetrarch on
+  // the board is in it (freezing on), and nothing is set with freezing off.
+  {
+    int tetrarchs = 0;
+    for (int s = 0; s < az::kBoard; ++s) tetrarchs += pos.board[s] && kindOf(pos.board[s]) == Kind::Tetrarch;
+    CHECK(pos.orderLen <= az::kSeniorityRanks);
+    CHECK(pos.orderLen == (options().tetrarchFreeze ? tetrarchs : 0));
+    bool exact = true;
+    int set = 0;
+    for (int r = 0; r < az::kSeniorityRanks; ++r)
+      for (int s = 0; s < az::kBoard; ++s) {
+        const bool on = a[(az::kSeniorityPlane + r) * az::kBoard + s] != 0.f;
+        set += on;
+        exact &= on == (r < pos.orderLen && pos.order[r] == s);
+      }
+    CHECK(exact && set == pos.orderLen);
+    if (pos.orderLen >= 2) {
+      // Two positions that differ only in seniority encode differently.
+      Position q = pos;
+      std::swap(q.order[0], q.order[1]);
+      az::encodePlanes(q, reps, ply, b.data());
+      CHECK(a != b);
+      ++withOrder;
+    }
+  }
   // Canonical frame.
   if (pos.sideToMove == Gote) {
     const Position f = pos.flipped();
@@ -162,7 +189,7 @@ int main() {
       }
     }
   }
-  std::printf("az_encode_test: %d positions, %d terminals, %d at-once wins, %d checks, %d failures\n", positions,
-              terminals, wins, test::checks, test::failures);
+  std::printf("az_encode_test: %d positions (%d with 2+ tetrarchs), %d terminals, %d at-once wins, %d checks, %d failures\n",
+              positions, withOrder, terminals, wins, test::checks, test::failures);
   return test::failures ? 1 : 0;
 }

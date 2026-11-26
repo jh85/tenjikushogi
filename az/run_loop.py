@@ -103,7 +103,9 @@ def main():
     ap.add_argument("--mate-nodes", type=int, default=0)
     ap.add_argument("--ply-cap", type=int, default=1000)
     ap.add_argument("--train-steps", type=int, default=0,
-                    help="0: --samples-per-game * games / --train-batch")
+                    help="0: --reuse * new positions / --train-batch, at most --samples-per-game * games")
+    ap.add_argument("--reuse", type=float, default=3.0,
+                    help="training samples per new recorded position (daishogi: ~2.6)")
     ap.add_argument("--samples-per-game", type=int, default=240)
     ap.add_argument("--train-batch", type=int, default=256)
     ap.add_argument("--lr", type=float, default=1e-3)
@@ -114,8 +116,6 @@ def main():
     ap.add_argument("--resume", action="store_true")
     ap.add_argument("--stop-file", default="")
     a = ap.parse_args()
-    if a.train_steps <= 0:
-        a.train_steps = max(1, round(a.samples_per_game * a.games / a.train_batch))
 
     run = Path(a.run_dir).resolve()
     games_dir, ckpt_dir = run / "games", run / "ckpt"
@@ -186,9 +186,13 @@ def main():
             dt = time.time() - t0
             say(f"[loop] iter {it}: {n} games, Sente {sente}, draws {draws}, mean {plies / n:.0f} plies, "
                 f"<=20 plies {short}, {dt:.0f}s ({plies / dt:.1f} plies/s)")
+            positions = sum(len(json.loads(f.read_text())["samples"])
+                            for f in (games_dir / f"iter_{it:04d}").rglob("game_*.json"))
+            steps = a.train_steps or max(1, round(min(a.reuse * positions, a.samples_per_game * n)
+                                                  / a.train_batch))
             t0 = time.time()
             t = subprocess.run(trainer + ["--games-dirs", str(games_dir), "--out", str(current), "--init-from",
-                                          str(current), "--steps", str(a.train_steps), "--batch",
+                                          str(current), "--steps", str(steps), "--batch",
                                           str(a.train_batch), "--lr", str(a.lr), "--value-fraction",
                                           str(a.value_fraction), "--max-positions", str(a.max_positions),
                                           "--threads", str(a.train_threads), "--seed", str(a.seed + it)],
@@ -198,7 +202,7 @@ def main():
                 say("[loop] trainer failed:\n" + t.stdout[-1500:] + t.stderr[-1500:])
                 return 1
             last = [x for x in t.stdout.splitlines() if " loss " in x]
-            say(f"[loop] iter {it}: trained {a.train_steps} steps in {time.time() - t0:.0f}s; "
+            say(f"[loop] iter {it}: trained {steps} steps on {positions} new positions in {time.time() - t0:.0f}s; "
                 f"{last[-1] if last else ''}")
             shutil.copy(current, ckpt_dir / f"iter_{it:04d}.pt")
         say("[loop] finished")

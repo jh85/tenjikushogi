@@ -14,7 +14,7 @@
 //   eval-server --port N                      connect -> "ok"
 //   go az [--sims N] [--batch B] [--eval uniform|pipe] [--mate-nodes N]
 //                                             -> "bestmove <usi>" | "bestmove none"
-//   encode                                    the 140 planes of the position
+//   encode                                    the 148 planes of the position
 //   legal-index                               legal moves as canonical indices
 //   move-index <usi>...                       canonical move -> index
 //   index-move <idx>...                       index -> canonical move

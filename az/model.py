@@ -1,7 +1,7 @@
 """AlphaZero network for tenjiku shogi (PyTorch).
 
 A residual CNN over the 16x16 board, sized for CPU inference (az/README.md,
-"Design"). Inputs: the 140 planes of src/az/encode.h. Outputs:
+"Design"). Inputs: the 148 planes of src/az/encode.h. Outputs:
 
   policy: logits for requested policy indices only (the legal moves). The
     from x to blocks are bilinear, q(from) . k(to) / 8, with separate q and
@@ -22,9 +22,9 @@ import torch.nn.functional as F
 
 FILES = RANKS = 16
 BOARD = 256
-NUM_PLANES = 140
+NUM_PLANES = 148
 BINARY_PLANES = NUM_PLANES - 1
-PACKED_BYTES = (BINARY_PLANES * BOARD + 7) // 8      # 4,448
+PACKED_BYTES = (BINARY_PLANES * BOARD + 7) // 8      # 4,704
 POLICY_MOVE = BOARD * BOARD                          # 65,536
 POLICY_DOUBLE = BOARD * 64                           # 16,384
 DOUBLE_BASE = 2 * POLICY_MOVE

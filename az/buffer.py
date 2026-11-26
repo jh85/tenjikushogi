@@ -28,29 +28,65 @@ def game_files(dirs):
     return files
 
 
+def parse_record(f):
+    """A record's samples as arrays (cached next to it as .npz; parsing
+    the JSON costs ~80 us per position, the cache ~1 us)."""
+    cache = f.with_suffix(".npz")
+    try:
+        if cache.stat().st_mtime_ns >= f.stat().st_mtime_ns:
+            with np.load(cache) as c:
+                return {k: c[k] for k in c.files}
+    except (OSError, ValueError, EOFError):
+        pass
+    rec = json.loads(f.read_text())
+    smp = rec["samples"]
+    counts = np.array([len(s["policy"]) for s in smp], dtype=np.int64)
+    pol = [x for s in smp for x in s["policy"]]
+    out = {
+        "rules": np.array(json.dumps(rec.get("rules"), sort_keys=True)),
+        "packed": np.array([np.frombuffer(base64.b64decode(s["planes"]), dtype=np.uint8) for s in smp],
+                           dtype=np.uint8).reshape(len(smp), M.PACKED_BYTES),
+        "progress": np.array([s["progress"] for s in smp], dtype=np.float32),
+        "ply": np.array([s["ply"] for s in smp], dtype=np.int32),
+        "counts": counts,
+        "idx": np.array([i for i, _ in pol], dtype=np.int32),
+        "p": np.array([x for _, x in pol], dtype=np.float32),
+        "z": np.array([s["z"] for s in smp], dtype=np.float32),
+        "rootq": np.array([s["rootq"] for s in smp], dtype=np.float32),
+    }
+    tmp = cache.with_name(cache.name + ".tmp.npz")
+    try:
+        np.savez(tmp, **out)
+        tmp.replace(cache)
+    except OSError:
+        pass
+    return out
+
+
 class Buffer:
     def __init__(self, games_dirs, rules, max_positions=1_000_000, skip_plies=0):
         self.packed, self.progress, self.idx, self.p, self.z, self.rootq = [], [], [], [], [], []
         self.games = 0
+        want = json.dumps(rules, sort_keys=True)
         for f in game_files(games_dirs):
             try:
-                rec = json.loads(f.read_text())
-            except (json.JSONDecodeError, OSError):
+                rec = parse_record(f)
+            except (json.JSONDecodeError, OSError, KeyError):
                 continue
-            if rec.get("rules") != rules:
-                raise RuleMismatch(f"{f} was played under {rec.get('rules')}, expected {rules}")
+            if str(rec["rules"]) != want:
+                raise RuleMismatch(f"{f} was played under {rec['rules']}, expected {rules}")
             self.games += 1
-            for smp in reversed(rec["samples"]):
-                if smp["ply"] < skip_plies:
+            starts = np.concatenate([[0], np.cumsum(rec["counts"])])
+            for k in reversed(range(len(rec["z"]))):
+                if rec["ply"][k] < skip_plies:
                     continue
-                self.packed.append(np.frombuffer(base64.b64decode(smp["planes"]), dtype=np.uint8))
-                self.progress.append(smp["progress"])
-                pol = smp["policy"]
-                self.idx.append(np.array([i for i, _ in pol], dtype=np.int64))
-                p = np.array([x for _, x in pol], dtype=np.float32)
+                self.packed.append(rec["packed"][k])
+                self.progress.append(rec["progress"][k])
+                self.idx.append(rec["idx"][starts[k]:starts[k + 1]].astype(np.int64))
+                p = rec["p"][starts[k]:starts[k + 1]]
                 self.p.append(p / max(p.sum(), 1e-9))
-                self.z.append(smp["z"])
-                self.rootq.append(smp["rootq"])
+                self.z.append(rec["z"][k])
+                self.rootq.append(rec["rootq"][k])
                 if len(self.packed) >= max_positions:
                     break
             if len(self.packed) >= max_positions:

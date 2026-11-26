@@ -27,7 +27,7 @@ Both options of RULES.md are selectable everywhere: `--jump-capture
 any|lower_only` and `--tetrarch-freeze on|off` on `tenjiku-az`,
 `eval_server.py`, `train.py` and `run_loop.py`.
 
-* The network sees them as two broadcast input planes (137, 138).
+* The network sees them as two broadcast input planes (145, 146).
 * Every game record starts with `"rules": {"jump_capture": ...,
   "tetrarch_freeze": ...}`, written from the engine's own options.
 * A checkpoint stores `"rules"` next to the weights, the net size and the
@@ -44,7 +44,7 @@ any|lower_only` and `--tetrarch-freeze on|off` on `tenjiku-az`,
 
 ## Design
 
-### Input: 140 planes of 16 × 16
+### Input: 148 planes of 16 × 16
 
 Each position is first put in the frame of the side to move. When Gote is
 to move it is rotated 180° and the colors are swapped
@@ -55,14 +55,24 @@ to move it is rotated 180° and the colors are swapped
 | 0–65 | our pieces, one plane per kind (66 kinds) |
 | 66–131 | their pieces |
 | 132, 133 | our / their frozen pieces (7.4; empty with freezing off) |
-| 134 | active tetrarchs |
-| 135, 136 | the position occurred once / twice or more before |
-| 137 | `jump_capture = any` |
-| 138 | `tetrarch_freeze = on` |
-| 139 | ply / 1000 |
+| 134 | active tetrarchs (either side) |
+| 135–142 | tetrarch seniority: plane 135 + *r* marks the tetrarch of rank *r*, 0 = most senior |
+| 143, 144 | the position occurred once / twice or more before |
+| 145 | `jump_capture = any` |
+| 146 | `tetrarch_freeze = on` |
+| 147 | ply / 1000 |
 
-Planes 0–138 are binary and travel bit-packed (4,448 bytes per position).
-Plane 139 travels as one fp16 number.
+The seniority order is part of the position (7.4, SFEN field 3). The
+frozen and active planes show only its present effect: two positions that
+differ only in seniority have the same active set until two enemy
+tetrarchs meet. So the order is encoded in full, one rank per plane. A game
+from the initial position has at most 8 tetrarchs (4 chariot soldiers per
+side; vertical soldiers promote only to chariot soldiers). Ranks past 7
+would share plane 142, which can happen only in set-up positions. With
+freezing off, planes 132–142 are empty.
+
+Planes 0–146 are binary and travel bit-packed (4,704 bytes per position).
+Plane 147 travels as one fp16 number.
 
 ### Output: policy over 163,840 moves, WDL value
 
@@ -156,10 +166,16 @@ about 10 ms for a whole fast search. The at-once checks above cost microseconds.
 
 * AdamW with learning rate 1e-3 after a 200-step warmup, weight decay
   1e-4, batch 256, bf16 autocast.
-* Steps per iteration = 240 × games / 256, about 240 training samples per
-  game. daishogi's run1 value head memorized games at five times that.
+* Steps per iteration = 3 × the iteration's new recorded positions / 256,
+  at most 240 × games / 256. Each recorded position is then sampled about
+  3 times, near daishogi's ~2.6. daishogi's run1 value head memorized
+  games at 1,200 samples per game. The small runs below used a flat 240
+  per game; with `jump_capture = any` (5.4 recorded positions per game)
+  that sampled each position about 45 times.
 * The value loss covers a random 10% of each batch's rows (daishogi run4).
-* The buffer holds the newest 500,000 positions.
+* The buffer holds the newest 500,000 positions. Each record is parsed
+  once and cached as `.npz` next to it: 14 µs per position on reload
+  against 82 µs from JSON, so about 7 s for a full buffer.
 
 ### Hardware
 
@@ -189,5 +205,38 @@ above, fresh nets, 128 games):
 That is about 56 simulations per ply. The eval server is the bottleneck:
 varying workers or threads moved the rate by under 10%.
 
-**Training:** 0.34 s per step of 256 for 96 × 8 with bf16 on 16 threads
-(fp32: 0.70 s).
+**Training:** 0.15 s per step of 256 for 64 × 6, and 0.34 s for 96 × 8
+(bf16, 16 threads; 96 × 8 in fp32 takes 0.70 s).
+
+## Small runs (148 planes, 64 × 6, `tetrarch_freeze = on`)
+
+`az/small_runs.sh`: 10 iterations of 128 games per setting, each followed
+by 120 training steps of 256, starting from a random net (1,200 steps in
+all). Every number below is over all 1,280 games of the run. The standard
+error of a rate near 50% is 1.4 points.
+
+| | `any` | `lower_only` |
+|---|---|---|
+| Games | 1,280 | 1,280 |
+| Sente wins | 653 (51.0%) | 623 (48.7%) |
+| Draws | 0 | 0 |
+| Mean length | 21.6 plies | 137.4 plies |
+| Median (p10–p90) | 12 (6–40) | 129 (70–212) |
+| Shortest / longest | 4 / 309 | 21 / 384 |
+| Ended within 20 plies | 959 (74.9%) | 0 |
+| Ended by burning the last royal | 33 | 560 |
+
+* Every game ended by the capture or burning of the last royal; none was
+  a draw and none reached the 1,000-ply cap.
+* Under `any` the short share rose over the run, from 64% in iteration 0
+  to 75–85% in iterations 4–9.
+* The shortest `any` games are the openings the mate survey found, for
+  example `9m9c 8d9c <any> 9c9p`: Sente's jumping general goes forward and
+  Gote wins the king.
+* A first run with the 140-plane encoding (no seniority planes) gave the
+  same picture: `any` 74% of games within 20 plies, `lower_only` 0.
+
+These games come from a nearly untrained network: the policy loss fell
+only from 4.07 to 3.99 (`any`) and from 5.24 to 4.87 (`lower_only`).
+The numbers mostly show what search with exact rule terminals does on top
+of a weak prior. They are not estimates of the rules' balance.

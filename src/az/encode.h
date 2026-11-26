@@ -13,11 +13,16 @@
 //   plane  132      : our frozen pieces (7.4; empty with freezing off)
 //   plane  133      : their frozen pieces
 //   plane  134      : active tetrarchs of either side
-//   plane  135      : broadcast 1 if the position occurred once before
-//   plane  136      : broadcast 1 if it occurred twice or more before
-//   plane  137      : broadcast 1 if jump_capture = any
-//   plane  138      : broadcast 1 if tetrarch_freeze = on
-//   plane  139      : broadcast ply / kPlyCap (game progress)
+//   planes 135..142 : tetrarch seniority (7.4): plane 135 + r marks the
+//                     tetrarch of rank r in the order, 0 = most senior;
+//                     ranks past 7 share plane 142 (a game from the
+//                     initial position has at most 8 tetrarchs: 4 chariot
+//                     soldiers per side). Empty with freezing off.
+//   plane  143      : broadcast 1 if the position occurred once before
+//   plane  144      : broadcast 1 if it occurred twice or more before
+//   plane  145      : broadcast 1 if jump_capture = any
+//   plane  146      : broadcast 1 if tetrarch_freeze = on
+//   plane  147      : broadcast ply / kPlyCap (game progress)
 //
 // Policy space (163,840 logits), moves in the canonical frame:
 //   [0, 65,536)          from x to (256 x 256), no promotion; to == from
@@ -49,13 +54,15 @@ constexpr int kKindPlanes = tenjiku::KindCount;          // 66
 constexpr int kOurFrozenPlane = 2 * kKindPlanes;         // 132
 constexpr int kTheirFrozenPlane = kOurFrozenPlane + 1;   // 133
 constexpr int kActiveTetrarchPlane = kOurFrozenPlane + 2;  // 134
-constexpr int kRepeatOncePlane = kOurFrozenPlane + 3;    // 135
-constexpr int kRepeatTwicePlane = kOurFrozenPlane + 4;   // 136
-constexpr int kJumpAnyPlane = kOurFrozenPlane + 5;       // 137
-constexpr int kFreezeOnPlane = kOurFrozenPlane + 6;      // 138
-constexpr int kProgressPlane = kOurFrozenPlane + 7;      // 139
-constexpr int kNumPlanes = kProgressPlane + 1;           // 140
-constexpr int kBinaryPlanes = kProgressPlane;            // 0..138
+constexpr int kSeniorityPlane = kOurFrozenPlane + 3;     // 135
+constexpr int kSeniorityRanks = 8;                         // 135..142
+constexpr int kRepeatOncePlane = kSeniorityPlane + kSeniorityRanks;  // 143
+constexpr int kRepeatTwicePlane = kRepeatOncePlane + 1;  // 144
+constexpr int kJumpAnyPlane = kRepeatOncePlane + 2;      // 145
+constexpr int kFreezeOnPlane = kRepeatOncePlane + 3;     // 146
+constexpr int kProgressPlane = kRepeatOncePlane + 4;     // 147
+constexpr int kNumPlanes = kProgressPlane + 1;           // 148
+constexpr int kBinaryPlanes = kProgressPlane;            // 0..146
 
 // Game length cap (plies from the game start): an engine setting, not a
 // rule (RULES.md section 9). Reaching it ends a self-play game as a draw.

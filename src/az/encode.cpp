@@ -72,6 +72,8 @@ void encodePlanes(const Position& pos, int repCount, int ply, float* out) {
         out[(colorOf(pos.board[s]) == pos.sideToMove ? kOurFrozenPlane : kTheirFrozenPlane) * kBoard + s] = 1.0f;
       if (active[s]) out[kActiveTetrarchPlane * kBoard + s] = 1.0f;
     }
+    for (int r = 0; r < pos.orderLen; ++r)
+      out[(kSeniorityPlane + std::min(r, kSeniorityRanks - 1)) * kBoard + pos.order[r]] = 1.0f;
   }
   auto broadcast = [&](int plane, float v) {
     std::fill(out + plane * kBoard, out + (plane + 1) * kBoard, v);
