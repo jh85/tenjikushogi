@@ -6,8 +6,14 @@ tenjiku-az, one game per job, games handed to free workers), then the
 trainer. Each iteration:
 
   1. the workers play --games games against the current checkpoint;
-  2. the trainer trains --train-steps steps on the newest --max-positions
-     positions and publishes current.pt (the server reloads it);
+  2. the trainer trains on the newest --max-games games and publishes
+     current.pt (the server reloads it). Steps of --train-batch policy
+     rows: --reuse x the iteration's new full-search positions / batch, at
+     most --samples-per-game x games / batch, at least --min-train-steps.
+     Each step also has value rows, --value-per-game x games / steps of
+     them, so that every game gets about --value-per-game value rows in
+     all, drawn from all its positions (fast searches are recorded for the
+     value with --record-fast 1);
   3. the checkpoint is archived as ckpt/iter_NNNN.pt;
   4. every --eval-every games (and before the first iteration), the
      latest net plays --eval-games games against itself without noise:
@@ -22,8 +28,12 @@ server refuses workers with other options, and --resume continues only
 under the checkpoint's own options.
 
 Usage: run_loop.py --run-dir az/data/NAME [--jump-capture any|lower_only]
-         [--tetrarch-freeze on|off] [--iterations N] [--games G]
-         [--workers W] [--train-steps S] [--resume] ...
+         [--tetrarch-freeze on|off] [--iterations N | --until-games N]
+         [--until-hours H] [--games G] [--workers W] [--resume] ...
+
+Hours: the run's compute time, self-play and training, without the
+evaluations (kept in RUN/compute_seconds; RUN/elapsed_seconds has the
+total).
 """
 
 import argparse
@@ -111,7 +121,7 @@ def period_records(games_dir, it_from, it_to):
     return recs
 
 
-def append_progress(path, a, rules, games_done, sp, ev, train_line, elapsed):
+def append_progress(path, a, rules, games_done, sp, ev, train_line, steps, hours):
     if not path.exists():
         path.write_text(
             f"# Training progress: jump_capture = {rules['jump_capture']}, "
@@ -126,10 +136,15 @@ def append_progress(path, a, rules, games_done, sp, ev, train_line, elapsed):
             f"  {a.eval_sims} simulations on every move, moves sampled from the visit\n"
             f"  counts for the first {a.eval_temp_plies} plies and the most visited move after that.\n"
             f"* Length in plies; <=20: share of games that ended within 20 plies;\n"
-            f"  ply cap {a.ply_cap} (a draw).\n\n"
+            f"  ply cap {a.ply_cap} (a draw).\n"
+            f"* **Training**: steps of {a.train_batch} policy rows, {a.reuse:g} x the new full-search\n"
+            f"  positions / {a.train_batch}, at least {a.min_train_steps} per iteration of {a.games} games;\n"
+            f"  {a.value_per_game} value rows per game; buffer of the newest {a.max_games:,} games.\n"
+            f"  Steps: total SGD steps; policy loss: the last step's.\n"
+            f"* **Hours**: self-play and training time, without the evaluations.\n\n"
             "| Games | SP n | SP mean | SP median | SP <=20 | SP Sente | SP draws "
-            "| EV n | EV mean | EV median | EV <=20 | EV Sente | EV draws | Policy loss | Hours |\n"
-            "|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n")
+            "| EV n | EV mean | EV median | EV <=20 | EV Sente | EV draws | Steps | Policy loss | Hours |\n"
+            "|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n")
 
     def cols(s):
         if s is None:
@@ -138,7 +153,8 @@ def append_progress(path, a, rules, games_done, sp, ev, train_line, elapsed):
                 f"{100 * s['sente']:.1f}%", f"{100 * s['draws']:.1f}%"]
 
     m = re.search(r"\(p ([0-9.]+)", train_line)
-    row = [f"{games_done:,}"] + cols(stats(sp)) + cols(stats(ev)) + [m.group(1) if m else "-", f"{elapsed / 3600:.1f}"]
+    row = ([f"{games_done:,}"] + cols(stats(sp)) + cols(stats(ev))
+           + [f"{steps:,}", m.group(1) if m else "-", f"{hours:.1f}"])
     with open(path, "a") as f:
         f.write("| " + " | ".join(row) + " |\n")
 
@@ -156,6 +172,8 @@ def main():
     ap.add_argument("--games", type=int, default=125, help="games per iteration")
     ap.add_argument("--until-games", type=int, default=0,
                     help="stop when this many self-play games are done (overrides --iterations)")
+    ap.add_argument("--until-hours", type=float, default=0,
+                    help="also stop when the compute hours (without evaluations) reach this")
     ap.add_argument("--eval-every", type=int, default=5000, help="games between evaluations (0: none)")
     ap.add_argument("--eval-games", type=int, default=200)
     ap.add_argument("--eval-temp-plies", type=int, default=8)
@@ -172,16 +190,21 @@ def main():
     ap.add_argument("--root-policy-temp", type=float, default=1.25)
     ap.add_argument("--alpha", type=float, default=0.05)
     ap.add_argument("--mate-nodes", type=int, default=0)
+    ap.add_argument("--record-fast", type=int, default=1, help="record fast searches for the value")
     ap.add_argument("--ply-cap", type=int, default=1000)
     ap.add_argument("--train-steps", type=int, default=0,
                     help="0: --reuse * new positions / --train-batch, at most --samples-per-game * games")
     ap.add_argument("--reuse", type=float, default=3.0,
                     help="training samples per new recorded position (daishogi: ~2.6)")
     ap.add_argument("--samples-per-game", type=int, default=240)
+    ap.add_argument("--min-train-steps", type=int, default=40)
+    ap.add_argument("--value-per-game", type=int, default=16,
+                    help="value rows per game over the run (0: none)")
     ap.add_argument("--train-batch", type=int, default=256)
     ap.add_argument("--lr", type=float, default=1e-3)
-    ap.add_argument("--value-fraction", type=float, default=0.1)
-    ap.add_argument("--max-positions", type=int, default=500_000)
+    ap.add_argument("--value-fraction", type=float, default=0.0,
+                    help="value term also on this share of the policy rows")
+    ap.add_argument("--max-games", type=int, default=15_000, help="buffer: the newest games")
     ap.add_argument("--eval-max-batch", type=int, default=256)
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--resume", action="store_true")
@@ -239,7 +262,7 @@ def main():
         engine = [a.az, *rule_args]
         options = (f"--sims {a.sims} --batch {a.batch} --full-prob {a.full_prob} --fast-sims {a.fast_sims} "
                    f"--temp-plies {a.temp_plies} --root-policy-temp {a.root_policy_temp} --alpha {a.alpha} "
-                   f"--mate-nodes {a.mate_nodes} --ply-cap {a.ply_cap}")
+                   f"--mate-nodes {a.mate_nodes} --ply-cap {a.ply_cap} --record-fast {a.record_fast}")
         eval_options = (f"--sims {a.eval_sims} --batch {a.batch} --full-prob 1 --temp-plies {a.eval_temp_plies} "
                         f"--root-policy-temp 1 --noise 0 --record 0 --mate-nodes {a.mate_nodes} "
                         f"--ply-cap {a.ply_cap}")
@@ -252,11 +275,15 @@ def main():
             last_it = -(-a.until_games // a.games)
         say(f"[loop] {rules}, server :{port}, iterations {it0}..{last_it - 1}")
         t_start = time.time()
-        clock = run / "elapsed_seconds"
+        clock, cclock = run / "elapsed_seconds", run / "compute_seconds"
         base = float(clock.read_text()) if clock.exists() else 0.0
+        cbase = [float(cclock.read_text()) if cclock.exists() else 0.0]
 
         def elapsed():
             return base + time.time() - t_start
+
+        def steps_done():
+            return int(torch.load(current, map_location="cpu", weights_only=True).get("step", 0))
 
         def evaluate(games_done, train_line):
             out = run / "eval" / f"games_{games_done:06d}"
@@ -269,7 +296,7 @@ def main():
                   run_games(engine, port, a.workers, jobs, out, eval_options)]
             first = (games_done - a.eval_every) // a.games
             sp = [] if games_done == 0 else period_records(games_dir, max(first, 0), games_done // a.games)
-            append_progress(progress, a, rules, games_done, sp, ev, train_line, elapsed())
+            append_progress(progress, a, rules, games_done, sp, ev, train_line, steps_done(), cbase[0] / 3600)
             say(f"[loop] eval at {games_done} games: {fmt_stats(stats(ev))} ({time.time() - t0:.0f}s)")
 
         if a.eval_every and it0 == 0:
@@ -278,7 +305,10 @@ def main():
             if a.stop_file and Path(a.stop_file).exists():
                 say("[loop] stop file found")
                 break
-            t0 = time.time()
+            if a.until_hours and cbase[0] >= a.until_hours * 3600:
+                say(f"[loop] compute budget of {a.until_hours} hours reached")
+                break
+            t_iter = t0 = time.time()
             jobs = [(g, a.seed * 1_000_003 + it * 10_007 + g) for g in range(a.games)]
             res = run_games(engine, port, a.workers, jobs, games_dir / f"iter_{it:04d}", options)
             n = len(res)
@@ -289,15 +319,17 @@ def main():
             dt = time.time() - t0
             say(f"[loop] iter {it}: {n} games, Sente {sente}, draws {draws}, mean {plies / n:.0f} plies, "
                 f"<=20 plies {short}, {dt:.0f}s ({plies / dt:.1f} plies/s)")
-            positions = sum(len(json.loads(f.read_text())["samples"])
+            positions = sum(sum(s.get("full", True) for s in json.loads(f.read_text())["samples"])
                             for f in (games_dir / f"iter_{it:04d}").rglob("game_*.json"))
-            steps = a.train_steps or max(1, round(min(a.reuse * positions, a.samples_per_game * n)
-                                                  / a.train_batch))
+            steps = a.train_steps or max(a.min_train_steps, 1,
+                                         round(min(a.reuse * positions, a.samples_per_game * n) / a.train_batch))
+            value_rows = round(a.value_per_game * n / steps) if a.value_per_game else 0
             t0 = time.time()
             t = subprocess.run(trainer + ["--games-dirs", str(games_dir), "--out", str(current), "--init-from",
                                           str(current), "--steps", str(steps), "--batch",
                                           str(a.train_batch), "--lr", str(a.lr), "--value-fraction",
-                                          str(a.value_fraction), "--max-positions", str(a.max_positions),
+                                          str(a.value_fraction), "--value-rows", str(value_rows),
+                                          "--max-games", str(a.max_games),
                                           "--threads", str(a.train_threads), "--seed", str(a.seed + it)],
                                capture_output=True, text=True)
             (run / f"train_{it:04d}.log").write_text(t.stdout + t.stderr)
@@ -305,9 +337,11 @@ def main():
                 say("[loop] trainer failed:\n" + t.stdout[-1500:] + t.stderr[-1500:])
                 return 1
             last = [x for x in t.stdout.splitlines() if " loss " in x]
-            say(f"[loop] iter {it}: trained {steps} steps on {positions} new positions in {time.time() - t0:.0f}s; "
-                f"{last[-1] if last else ''}")
+            say(f"[loop] iter {it}: trained {steps} steps (+{value_rows} value rows) on {positions} new "
+                f"positions in {time.time() - t0:.0f}s; {last[-1] if last else ''}")
             shutil.copy(current, ckpt_dir / f"iter_{it:04d}.pt")
+            cbase[0] += time.time() - t_iter
+            cclock.write_text(f"{cbase[0]:.0f}\n")
             clock.write_text(f"{elapsed():.0f}\n")
             games_done = (it + 1) * a.games
             if a.eval_every and games_done % a.eval_every == 0:

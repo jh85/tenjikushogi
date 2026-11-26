@@ -15,6 +15,7 @@ The layout follows daishogi's `src/az` and `az/`:
 | `az/buffer.py`, `az/train.py` | replay buffer and trainer |
 | `az/run_loop.py` | self-play / train iterations |
 | `az/run_status.py` | per-iteration game statistics of a run |
+| `az/eval_games.py` | evaluation games of one checkpoint, optionally with the mate filter |
 | `az/small_runs.sh` | the small pre-run under both `jump_capture` settings |
 | `az/long_runs.sh` | the long runs; progress in `az/progress_<jump_capture>.md` |
 
@@ -162,21 +163,34 @@ about 10 ms for a whole fast search. The at-once checks above cost microseconds.
 * Dirichlet noise with α = 0.05 (about 1 / the mean number of legal
   moves) and weight 0.25 on full searches.
 * Games are capped at 1,000 plies, scored as a draw.
+* Every position is recorded. Full searches carry the policy target;
+  fast searches carry only the result, for the value head.
 
 **Training:**
 
 * AdamW with learning rate 1e-3 after a 200-step warmup, weight decay
   1e-4, batch 256, bf16 autocast.
-* Steps per iteration = 3 × the iteration's new recorded positions / 256,
-  at most 240 × games / 256. Each recorded position is then sampled about
-  3 times, near daishogi's ~2.6. daishogi's run1 value head memorized
-  games at 1,200 samples per game. The small runs below used a flat 240
-  per game; with `jump_capture = any` (5.4 recorded positions per game)
-  that sampled each position about 45 times.
-* The value loss covers a random 10% of each batch's rows (daishogi run4).
-* The buffer holds the newest 500,000 positions. Each record is parsed
-  once and cached as `.npz` next to it: 14 µs per position on reload
-  against 82 µs from JSON, so about 7 s for a full buffer.
+* Each step has 256 **policy rows**, drawn uniformly from the full-search
+  positions. Steps per iteration = 3 × the iteration's new full-search
+  positions / 256, at most 240 × games / 256, and **at least 40**. Under
+  `lower_only` the first term gives about 50 steps, so the floor rarely
+  binds. Under `any` (about 4.5 full searches per game) it does: each
+  position is then sampled about 18 times instead of 3.
+* **Value rows** are drawn separately: a game uniformly from the buffer,
+  then any one of its positions, fast searches included. Each iteration has
+  16 × games of them, spread over its steps, so every game gets about
+  16 value rows over its time in the buffer, whatever its length. Each
+  value row weighs as much as a policy row (both sums are divided by 256).
+  daishogi's run1 value head memorized games at 1,200 value samples per
+  game. Its remedy was the value loss on 10% of the rows, which gave about
+  10 value rows per game under `lower_only` but about 1.4 under `any`.
+* The buffer holds the newest 15,000 games, about the 500,000 full-search
+  positions of `lower_only` that the first design used. With a position
+  window, `any` would have kept every game since the start. Each record
+  is parsed once and cached as `.npz` next to it.
+* The first `any` run (to 20,000 games, `az/progress_any_v1.md`) used
+  only the reuse rule (about 7 steps per iteration) and the 10% value rows,
+  and recorded full searches only.
 
 ### Hardware
 

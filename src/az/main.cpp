@@ -8,12 +8,14 @@
 //            [--temp-plies T] [--root-policy-temp X] [--alpha A]
 //            [--full-prob F --fast-sims N] [--mate-nodes N] [--ply-cap N]
 //            [--eval uniform|pipe] [--port P] [--noise 0|1] [--record 0|1]
+//            [--record-fast 0|1] [--mate-filter-nodes N [--mate-filter-ply P]]
 //            -> "game <i>: <plies> plies, <reason>, result <r>" per game
 //   position startpos | position sfen <4 fields> [moves <usi>...]  -> "ok"
 //   seed <n>                                  reseed the match RNG -> "ok"
 //   eval-server --port N                      connect -> "ok"
 //   go az [--sims N] [--batch B] [--eval uniform|pipe] [--mate-nodes N]
-//                                             -> "bestmove <usi>" | "bestmove none"
+//         [--print-policy 1]                  -> "bestmove <usi>" | "bestmove none";
+//                                             with --print-policy first "policy <usi> <visit share> ..." 
 //   encode                                    the 148 planes of the position
 //   legal-index                               legal moves as canonical indices
 //   move-index <usi>...                       canonical move -> index
@@ -111,6 +113,9 @@ int run(int argc, char** argv) {
         else if (k == "--ply-cap") cfg.mcts.maxPlyCap = std::stoi(v);
         else if (k == "--noise") cfg.mcts.rootNoise = v != "0";
         else if (k == "--record") cfg.recordSamples = v != "0";
+        else if (k == "--record-fast") cfg.recordFast = v != "0";
+        else if (k == "--mate-filter-nodes") cfg.mateFilterNodes = std::stoull(v);
+        else if (k == "--mate-filter-ply") cfg.mateFilterPly = std::stoi(v);
         else fatal("unknown selfplay option " + k);
       }
       if (cfg.tempPlies < -1) fatal("--temp-plies must be -1 or nonnegative");
@@ -177,11 +182,13 @@ int run(int argc, char** argv) {
       az::MctsConfig mc;
       mc.rootNoise = false;
       std::string evalKind = "pipe";
+      bool printPolicy = false;
       for (size_t i = 2; i + 1 < tok.size(); i += 2) {
         if (tok[i] == "--sims") mc.sims = std::stoi(tok[i + 1]);
         else if (tok[i] == "--batch") mc.batchSize = std::stoi(tok[i + 1]);
         else if (tok[i] == "--eval") evalKind = tok[i + 1];
         else if (tok[i] == "--mate-nodes") mc.rootMateNodes = std::stoull(tok[i + 1]);
+        else if (tok[i] == "--print-policy") printPolicy = tok[i + 1] != "0";
         else fatal("unknown go option " + tok[i]);
       }
       az::UniformEval uniform;
@@ -198,6 +205,14 @@ int run(int argc, char** argv) {
       if (res.policy.empty()) {
         std::cout << "bestmove none\n" << std::flush;
         continue;
+      }
+      if (printPolicy) {
+        std::cout << "policy";
+        for (const auto& kv : res.policy) {
+          const Move m = az::indexToMove(kv.first);
+          std::cout << ' ' << moveToUsi(flip ? flipMove(m) : m) << ' ' << kv.second;
+        }
+        std::cout << "\n";
       }
       std::cout << "bestmove " << moveToUsi(flip ? flipMove(res.bestMove) : res.bestMove) << "\n" << std::flush;
     } else if (tok[0] == "encode") {

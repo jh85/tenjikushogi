@@ -9,7 +9,8 @@
 //   - packPlanes keeps every binary plane bit and returns the progress plane;
 //   - exactResult agrees with the rules on terminal positions of random
 //     games, and MCTS with a uniform net returns a policy over all legal
-//     moves that sums to 1 and plays an at-once win when one exists.
+//     moves that sums to 1, plays an at-once win when one exists, and never
+//     chooses or gives mass to a forbidden root move (Mcts::rootForbidden).
 // Run under both jump_capture settings (tetrarch_freeze on and off).
 
 #include <algorithm>
@@ -32,6 +33,7 @@ using namespace tenjiku;
 namespace {
 
 int withOrder = 0;  // positions with two or more tetrarchs
+int forbidden = 0;  // searches with forbidden root moves
 
 int mirrorDir(int d) {
   static const int dx[8] = {-1, 0, 1, -1, 1, -1, 0, 1}, dy[8] = {-1, -1, -1, 0, 0, 1, 1, 1};
@@ -176,6 +178,29 @@ int main() {
           }
           CHECK(sum > 0.999f && sum < 1.001f);
           CHECK(std::find(legal.begin(), legal.end(), r.bestMove) != legal.end());
+          // Forbidden root moves are neither chosen nor given target mass.
+          if (!r.immediateWin && !r.allLose && legal.size() > 2) {
+            az::Mcts m2(cfg);
+            std::vector<Move> forbid;
+            size_t notLosing = 0;  // the search keeps one of these
+            for (const Move& m : legal) {
+              Position c = canon;
+              c.apply(m);
+              notLosing += az::exactResult(c) != 1;
+            }
+            for (size_t i = 0; i < legal.size() && forbid.size() + 1 < notLosing && forbid.size() < legal.size() / 2;
+                 i += 2) {
+              Position c = canon;
+              c.apply(legal[i]);
+              if (az::exactResult(c) < 0) forbid.push_back(legal[i]);
+            }
+            m2.rootForbidden = forbid;
+            const az::SearchResult f = m2.search(canon, flip, {}, ply, ev, rng);
+            CHECK(std::find(forbid.begin(), forbid.end(), f.bestMove) == forbid.end());
+            for (size_t i = 0; i < legal.size(); ++i)
+              if (std::find(forbid.begin(), forbid.end(), legal[i]) != forbid.end()) CHECK(f.policy[i].second == 0.f);
+            ++forbidden;
+          }
           if (canWinAtOnce(canon)) {
             ++wins;
             CHECK(r.immediateWin);
@@ -189,7 +214,8 @@ int main() {
       }
     }
   }
-  std::printf("az_encode_test: %d positions (%d with 2+ tetrarchs), %d terminals, %d at-once wins, %d checks, %d failures\n",
-              positions, withOrder, terminals, wins, test::checks, test::failures);
+  std::printf("az_encode_test: %d positions (%d with 2+ tetrarchs), %d terminals, %d at-once wins, "
+              "%d searches with forbidden moves, %d checks, %d failures\n",
+              positions, withOrder, terminals, wins, forbidden, test::checks, test::failures);
   return test::failures ? 1 : 0;
 }

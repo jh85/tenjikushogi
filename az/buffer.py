@@ -1,10 +1,18 @@
 """Replay buffer for tenjiku AZ self-play records (follows daishogi's
 az/buffer.py).
 
-Reads the newest game records (JSON written by tenjiku-az selfplay) up to a
-position limit. Each sample has its packed planes, the policy target over
-all legal moves (the legal set is the list of indices), the root value and
-z. Every record must have been played under the expected rule options.
+Reads the newest game records (JSON written by tenjiku-az selfplay), at
+most max_games of them. A record's samples are its full-search positions,
+which carry the policy target over all legal moves (the legal set is the
+list of indices), and, if the game was played with --record-fast 1, its
+fast-search positions, which carry only z ("full": false).
+
+Two kinds of rows are drawn:
+  * policy rows: uniformly over the full-search positions (batch());
+  * value rows: a game uniformly, then one of its positions uniformly
+    (value_batch()), so that every game gets the same number of value rows
+    whatever its length.
+Every record must have been played under the expected rule options.
 """
 
 import base64
@@ -28,6 +36,9 @@ def game_files(dirs):
     return files
 
 
+CACHE_KEYS = {"rules", "packed", "progress", "ply", "full", "counts", "idx", "p", "z", "rootq"}
+
+
 def parse_record(f):
     """A record's samples as arrays (cached next to it as .npz; parsing
     the JSON costs ~80 us per position, the cache ~1 us)."""
@@ -35,12 +46,12 @@ def parse_record(f):
     try:
         if cache.stat().st_mtime_ns >= f.stat().st_mtime_ns:
             with np.load(cache) as c:
-                return {k: c[k] for k in c.files}
+                if CACHE_KEYS <= set(c.files):
+                    return {k: c[k] for k in c.files}
     except (OSError, ValueError, EOFError):
         pass
     rec = json.loads(f.read_text())
     smp = rec["samples"]
-    counts = np.array([len(s["policy"]) for s in smp], dtype=np.int64)
     pol = [x for s in smp for x in s["policy"]]
     out = {
         "rules": np.array(json.dumps(rec.get("rules"), sort_keys=True)),
@@ -48,7 +59,8 @@ def parse_record(f):
                            dtype=np.uint8).reshape(len(smp), M.PACKED_BYTES),
         "progress": np.array([s["progress"] for s in smp], dtype=np.float32),
         "ply": np.array([s["ply"] for s in smp], dtype=np.int32),
-        "counts": counts,
+        "full": np.array([s.get("full", True) for s in smp], dtype=bool),
+        "counts": np.array([len(s["policy"]) for s in smp], dtype=np.int64),
         "idx": np.array([i for i, _ in pol], dtype=np.int32),
         "p": np.array([x for _, x in pol], dtype=np.float32),
         "z": np.array([s["z"] for s in smp], dtype=np.float32),
@@ -63,10 +75,19 @@ def parse_record(f):
     return out
 
 
+def wdl_targets(z):
+    """z -> WDL targets (B, 3): win 1, draw 1/2, loss 0."""
+    out = np.zeros((len(z), 3), dtype=np.float32)
+    out[z > 0.75, 0] = 1
+    out[(z >= 0.25) & (z <= 0.75), 1] = 1
+    out[z < 0.25, 2] = 1
+    return out
+
+
 class Buffer:
-    def __init__(self, games_dirs, rules, max_positions=1_000_000, skip_plies=0):
-        self.packed, self.progress, self.idx, self.p, self.z, self.rootq = [], [], [], [], [], []
-        self.games = 0
+    def __init__(self, games_dirs, rules, max_games=15_000):
+        self.packed, self.progress, self.z, self.starts, self.idx, self.p = [], [], [], [], [], []
+        pg, pr = [], []
         want = json.dumps(rules, sort_keys=True)
         for f in game_files(games_dirs):
             try:
@@ -75,48 +96,62 @@ class Buffer:
                 continue
             if str(rec["rules"]) != want:
                 raise RuleMismatch(f"{f} was played under {rec['rules']}, expected {rules}")
-            self.games += 1
-            starts = np.concatenate([[0], np.cumsum(rec["counts"])])
-            for k in reversed(range(len(rec["z"]))):
-                if rec["ply"][k] < skip_plies:
-                    continue
-                self.packed.append(rec["packed"][k])
-                self.progress.append(rec["progress"][k])
-                self.idx.append(rec["idx"][starts[k]:starts[k + 1]].astype(np.int64))
-                p = rec["p"][starts[k]:starts[k + 1]]
-                self.p.append(p / max(p.sum(), 1e-9))
-                self.z.append(rec["z"][k])
-                self.rootq.append(rec["rootq"][k])
-                if len(self.packed) >= max_positions:
-                    break
-            if len(self.packed) >= max_positions:
+            if len(rec["z"]) == 0:
+                continue
+            g = len(self.packed)
+            self.packed.append(rec["packed"])
+            self.progress.append(rec["progress"])
+            self.z.append(rec["z"])
+            self.starts.append(np.concatenate([[0], np.cumsum(rec["counts"])]))
+            self.idx.append(rec["idx"].astype(np.int64))
+            self.p.append(rec["p"])
+            full = np.flatnonzero(rec["full"] & (rec["counts"] > 0))
+            pg.append(np.full(len(full), g, dtype=np.int64))
+            pr.append(full)
+            if len(self.packed) >= max_games:
                 break
-        self.progress = np.asarray(self.progress, dtype=np.float32)
-        self.z = np.asarray(self.z, dtype=np.float32)
-        self.rootq = np.asarray(self.rootq, dtype=np.float32)
+        self.games = len(self.packed)
+        self.pg = np.concatenate(pg) if pg else np.zeros(0, np.int64)
+        self.pr = np.concatenate(pr) if pr else np.zeros(0, np.int64)
+        self.lengths = np.array([len(z) for z in self.z], dtype=np.int64)
+        self.value_positions = int(self.lengths.sum())
 
     def __len__(self):
-        return len(self.packed)
+        """Number of policy rows (full-search positions)."""
+        return len(self.pg)
 
-    def value_targets(self, rows):
-        """z -> WDL targets (B, 3): win 1, draw 1/2, loss 0."""
-        z = self.z[rows]
-        out = np.zeros((len(rows), 3), dtype=np.float32)
-        out[z > 0.75, 0] = 1
-        out[(z >= 0.25) & (z <= 0.75), 1] = 1
-        out[z < 0.25, 2] = 1
-        return out
-
-    def batch(self, rows, mirror):
-        """-> planes tensor, flat batch ids, flat indices, flat target probs,
-        WDL targets. mirror: bool array, mirror those rows left-right."""
-        packed = np.stack([self.packed[i] for i in rows])
-        planes = M.unpack(packed, self.progress[rows])
+    def _planes(self, gs, rs, mirror):
+        packed = np.stack([self.packed[g][r] for g, r in zip(gs, rs)])
+        planes = M.unpack(packed, np.array([self.progress[g][r] for g, r in zip(gs, rs)], dtype=np.float32))
         if mirror.any():
             m = np.flatnonzero(mirror)
             planes[m] = planes[m].flip(-1)
-        idx = [M.MIRROR_INDEX[self.idx[i]] if mirror[k] else self.idx[i] for k, i in enumerate(rows)]
-        counts = [len(x) for x in idx]
-        bi = np.repeat(np.arange(len(rows)), counts)
-        return (planes, bi, np.concatenate(idx), np.concatenate([self.p[i] for i in rows]),
-                self.value_targets(rows))
+        return planes
+
+    def batch(self, rows, mirror):
+        """Policy rows -> planes tensor, flat batch ids, flat indices, flat
+        target probs, WDL targets. mirror: bool array, mirror those rows
+        left-right."""
+        gs, rs = self.pg[rows], self.pr[rows]
+        planes = self._planes(gs, rs, mirror)
+        idx, p = [], []
+        for k, (g, r) in enumerate(zip(gs, rs)):
+            a, b = self.starts[g][r], self.starts[g][r + 1]
+            idx.append(M.MIRROR_INDEX[self.idx[g][a:b]] if mirror[k] else self.idx[g][a:b])
+            q = self.p[g][a:b]
+            p.append(q / max(q.sum(), 1e-9))
+        bi = np.repeat(np.arange(len(rows)), [len(x) for x in idx])
+        z = np.array([self.z[g][r] for g, r in zip(gs, rs)], dtype=np.float32)
+        return planes, bi, np.concatenate(idx), np.concatenate(p), wdl_targets(z)
+
+    def value_rows(self, n, rng):
+        """n value rows: (game, position) pairs, a game uniformly, then one of
+        its positions uniformly."""
+        gs = rng.integers(0, self.games, size=n)
+        rs = (rng.random(n) * self.lengths[gs]).astype(np.int64)
+        return gs, rs
+
+    def value_batch(self, gs, rs, mirror):
+        """-> planes tensor, WDL targets."""
+        z = np.array([self.z[g][r] for g, r in zip(gs, rs)], dtype=np.float32)
+        return self._planes(gs, rs, mirror), wdl_targets(z)

@@ -1,12 +1,18 @@
 #!/usr/bin/env python3
 """AZ trainer (follows daishogi's az/train.py).
 
-Loss = soft cross-entropy of the visit-count policy target, with the
-softmax over each position's legal moves only, + value_weight * the WDL
-cross-entropy against z. With --value-fraction f < 1 the value term covers
-only a random share f of each batch's rows (daishogi's remedy for the value
-head memorizing games). Half of each batch is mirrored left-right (the
-rules are symmetric).
+Each step draws --batch policy rows (full-search positions) and
+--value-rows value rows (a game uniformly, then any of its positions; see
+buffer.py), in one forward pass. Loss = soft cross-entropy of the
+visit-count policy target on the policy rows, with the softmax over each
+position's legal moves only, + value_weight * the WDL cross-entropy
+against z summed over the value rows, both divided by --batch (so a value
+row weighs as much as a policy row). run_loop.py sets --value-rows so that
+every game gets a fixed number of value rows: fewer value rows per game
+than positions is daishogi's remedy for the value head memorizing games.
+--value-fraction f adds the value term on a random share f of the policy
+rows (the earlier scheme; 0 by default). Half of all rows are mirrored
+left-right (the rules are symmetric).
 
 A checkpoint records the network size, the training step and the rule
 options it was trained under ("rules"). Training continues a checkpoint
@@ -54,8 +60,9 @@ def main():
     ap.add_argument("--wd", type=float, default=1e-4)
     ap.add_argument("--warmup-steps", type=int, default=200)
     ap.add_argument("--value-weight", type=float, default=1.0)
-    ap.add_argument("--value-fraction", type=float, default=1.0)
-    ap.add_argument("--max-positions", type=int, default=500_000)
+    ap.add_argument("--value-fraction", type=float, default=0.0)
+    ap.add_argument("--value-rows", type=int, default=0, help="value rows per step")
+    ap.add_argument("--max-games", type=int, default=15_000, help="buffer: the newest games")
     ap.add_argument("--amp", choices=["bf16", "off"], default="bf16")
     ap.add_argument("--threads", type=int, default=0)
     ap.add_argument("--log-every", type=int, default=25)
@@ -94,8 +101,9 @@ def main():
         save(step0)
         return 0
 
-    buf = B.Buffer(a.games_dirs, rules, a.max_positions)
-    print(f"[train] buffer: {len(buf)} positions from {buf.games} games", flush=True)
+    buf = B.Buffer(a.games_dirs, rules, a.max_games)
+    print(f"[train] buffer: {buf.games} games, {len(buf)} policy positions, "
+          f"{buf.value_positions} value positions", flush=True)
     if len(buf) < 1:
         print("[train] no data", flush=True)
         return 1
@@ -111,13 +119,20 @@ def main():
             g["lr"] = lr_at(step)
         rows = rng.choice(len(buf), size=a.batch, replace=len(buf) < a.batch)
         planes, bi, idx, tp, tv = buf.batch(rows, rng.random(a.batch) < 0.5)
+        vmask = (rng.random(a.batch) < a.value_fraction).astype(np.float32)
+        if a.value_rows:
+            gs, rs = buf.value_rows(a.value_rows, rng)
+            vplanes, vtv = buf.value_batch(gs, rs, rng.random(a.value_rows) < 0.5)
+            planes = torch.cat([planes, vplanes])
+            tv = np.concatenate([tv, vtv])
+            vmask = np.concatenate([vmask, np.ones(a.value_rows, np.float32)])
         planes = planes.to(device)
         bi_t = torch.from_numpy(bi).to(device)
         idx_t = torch.from_numpy(idx).to(device)
         with torch.autocast(device, dtype=torch.bfloat16, enabled=a.amp == "bf16"):
             logits, wdl = net(planes, bi_t, idx_t)
         loss_p = policy_loss(logits.float(), bi_t, torch.from_numpy(tp).to(device), a.batch)
-        vrows = torch.from_numpy((rng.random(a.batch) < a.value_fraction).astype(np.float32)).to(device)
+        vrows = torch.from_numpy(vmask).to(device)
         per_v = -(torch.from_numpy(tv).to(device) * F.log_softmax(wdl.float(), dim=1)).sum(1) * vrows
         loss_v = per_v.sum() / a.batch
         loss = loss_p + a.value_weight * loss_v

@@ -5,9 +5,11 @@
 #include <algorithm>
 #include <cstdio>
 #include <fstream>
+#include <memory>
 #include <random>
 
 #include "../game.h"
+#include "../mate.h"
 #include "../notation.h"
 
 namespace az {
@@ -80,6 +82,19 @@ GameRecord playGame(const std::string& initialSfen, const SelfplayConfig& cfg, E
   Mcts fast(fastCfg);
   std::uniform_real_distribution<float> coin(0.f, 1.f);
   std::vector<float> planes(kNumPlanes * kBoard);
+  std::unique_ptr<MateSolver> solver;
+  if (cfg.mateFilterNodes) {
+    solver = std::make_unique<MateSolver>(4);
+    solver->setMaxPly(cfg.mateFilterPly);
+  }
+  // Does playing m in the canonical position c give the opponent a proven
+  // mate within the filter's ply limit?
+  auto allowsMate = [&](const Position& c, const Move& m) {
+    Position next = c;
+    next.apply(m);
+    if (exactResult(next) >= 0) return false;  // the game ends at once
+    return solver->solve(next, cfg.mateFilterNodes, false).result == MateResult::kMate;
+  };
 
   for (;;) {
     const Position& pos = game.current();
@@ -100,7 +115,8 @@ GameRecord playGame(const std::string& initialSfen, const SelfplayConfig& cfg, E
     const uint64_t key = gameKey(pos);
     const int repCount = static_cast<int>(std::count(hashes.begin(), hashes.end(), key));
     const bool isFull = cfg.fullSearchProb >= 1.f || coin(rng) < cfg.fullSearchProb;
-    const SearchResult res = (isFull ? full : fast).search(canon, flip, hashes, plies, eval, rng);
+    Mcts& mcts = isFull ? full : fast;
+    SearchResult res = mcts.search(canon, flip, hashes, plies, eval, rng);
     rec.immediateWins += res.immediateWin;
     rec.rootMates += res.provenMate;
     rec.mateNodes += res.mateNodes;
@@ -109,18 +125,36 @@ GameRecord playGame(const std::string& initialSfen, const SelfplayConfig& cfg, E
       rec.result = flip ? 1 : -1;
       break;
     }
-    if (isFull && cfg.recordSamples) {
+    if (cfg.recordSamples && (isFull || cfg.recordFast)) {
       Sample smp;
       smp.ply = plies;
       smp.stm = pos.sideToMove;
       encodePlanes(canon, repCount, plies, planes.data());
       smp.packedPlanes.resize(kPackedBytes);
       smp.progress = packPlanes(planes.data(), smp.packedPlanes.data());
-      smp.policy = res.policy;
+      smp.full = isFull;
+      if (isFull) smp.policy = res.policy;
       smp.rootQ = res.rootQ;
       rec.samples.push_back(std::move(smp));
     }
-    const Move chosen = selectSelfplayMove(res, cfg.tempPlies, plies, rng);
+    Move chosen = selectSelfplayMove(res, cfg.tempPlies, plies, rng);
+    if (solver && !res.immediateWin && !res.provenMate && !res.allLose) {
+      const Move first = chosen;
+      const size_t candidates = res.policy.size() - static_cast<size_t>(res.excludedMoves);
+      ++rec.filterChecks;
+      while (allowsMate(canon, chosen)) {
+        mcts.rootForbidden.push_back(chosen);
+        if (mcts.rootForbidden.size() >= candidates) {  // every candidate allows a mate
+          chosen = first;
+          ++rec.filterAllUnsafe;
+          break;
+        }
+        res = mcts.search(canon, flip, hashes, plies, eval, rng);
+        chosen = selectSelfplayMove(res, cfg.tempPlies, plies, rng);
+      }
+      rec.filterChanged += !(chosen == first);
+      mcts.rootForbidden.clear();
+    }
     const Move real = flip ? flipMove(chosen) : chosen;
     rec.moves.push_back(moveToUsi(real));
     hashes.push_back(key);
@@ -142,9 +176,12 @@ void writeGameRecord(const GameRecord& rec, const std::string& path) {
     << ", \"full_search_prob\": " << c.fullSearchProb << ", \"fast_sims\": " << c.fastSims
     << ", \"noise\": " << (c.mcts.rootNoise ? "true" : "false") << ", \"record_samples\": "
     << (c.recordSamples ? "true" : "false") << ", \"dirichlet_alpha\": " << c.mcts.dirichletAlpha << ", \"ply_cap\": " << c.mcts.maxPlyCap
-    << ", \"mate_nodes\": " << c.mcts.rootMateNodes << ", \"seed\": " << c.seed << "},\n";
+    << ", \"mate_nodes\": " << c.mcts.rootMateNodes << ", \"record_fast\": " << (c.recordFast ? "true" : "false")
+    << ", \"mate_filter_nodes\": " << c.mateFilterNodes << ", \"mate_filter_ply\": " << c.mateFilterPly
+    << ", \"seed\": " << c.seed << "},\n";
   f << " \"stats\": {\"immediate_wins\": " << rec.immediateWins << ", \"root_mates\": " << rec.rootMates
-    << ", \"mate_nodes\": " << rec.mateNodes << "},\n";
+    << ", \"mate_nodes\": " << rec.mateNodes << ", \"filter_checks\": " << rec.filterChecks
+    << ", \"filter_changed\": " << rec.filterChanged << ", \"filter_all_unsafe\": " << rec.filterAllUnsafe << "},\n";
   f << " \"initial\": \"" << rec.initialSfen << "\",\n \"final\": \"" << rec.finalSfen << "\",\n";
   f << " \"result\": " << rec.result << ", \"reason\": \"" << rec.reason << "\", \"plies\": " << rec.moves.size()
     << ",\n \"moves\": [";
@@ -152,7 +189,8 @@ void writeGameRecord(const GameRecord& rec, const std::string& path) {
   f << "],\n \"samples\": [\n";
   for (size_t i = 0; i < rec.samples.size(); ++i) {
     const Sample& s = rec.samples[i];
-    f << "  {\"ply\": " << s.ply << ", \"stm\": " << s.stm << ", \"policy\": [";
+    f << "  {\"ply\": " << s.ply << ", \"stm\": " << s.stm << ", \"full\": " << (s.full ? "true" : "false")
+      << ", \"policy\": [";
     for (size_t j = 0; j < s.policy.size(); ++j)
       f << (j ? ", " : "") << "[" << s.policy[j].first << ", " << s.policy[j].second << "]";
     f << "], \"rootq\": " << s.rootQ << ", \"z\": " << s.z << ", \"progress\": " << s.progress

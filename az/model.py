@@ -59,7 +59,7 @@ class TenjikuNet(nn.Module):
         self.v_fc = nn.Sequential(nn.Linear(8 * BOARD, 128), nn.ReLU(), nn.Linear(128, 3))
 
     def forward(self, planes, batch_ids, indices):
-        """planes (B, 140, 16, 16); batch_ids, indices: 1-D int64 tensors of
+        """planes (B, NUM_PLANES, 16, 16); batch_ids, indices: 1-D int64 tensors of
         the same length (a policy index of position batch_ids[j]).
         -> (logits for those indices, (B, 3) WDL logits)."""
         b = planes.shape[0]
@@ -100,7 +100,7 @@ def rules_of(state):
 
 def unpack(packed, progress):
     """packed: uint8 array (B, PACKED_BYTES); progress: (B,) -> float32
-    tensor (B, 140, 16, 16)."""
+    tensor (B, NUM_PLANES, 16, 16)."""
     rows = np.asarray(packed, dtype=np.uint8).reshape(-1, PACKED_BYTES)
     b = rows.shape[0]
     bits = np.unpackbits(rows, axis=1)[:, :BINARY_PLANES * BOARD]

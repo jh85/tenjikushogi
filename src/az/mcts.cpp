@@ -297,6 +297,18 @@ SearchResult Mcts::search(const Position& root, bool rootFlipped, const std::vec
     c.excludedAtRoot = childTerm[i] == 1 && !res.allLose;
     arena_[root_].edges[i].child = child;
   }
+  // Forbidden moves are excluded too, unless that would leave no move.
+  auto isForbidden = [&](size_t i) {
+    return childTerm[i] < 0 && std::find(rootForbidden.begin(), rootForbidden.end(), legal[i]) != rootForbidden.end();
+  };
+  bool keepsOne = false;
+  for (size_t i = 0; i < legal.size(); ++i) keepsOne |= childTerm[i] != 1 && !isForbidden(i);
+  for (size_t i = 0; i < legal.size() && keepsOne && !res.allLose; ++i) {
+    if (!isForbidden(i)) continue;
+    const int child = newNode();  // never visited: pickChild skips it
+    arena_[child].excludedAtRoot = true;
+    arena_[root_].edges[i].child = child;
+  }
   Node& rootNode = arena_[root_];
   if (cfg_.rootNoise) {
     std::gamma_distribution<float> gamma(cfg_.dirichletAlpha, 1.0f);

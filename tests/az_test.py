@@ -89,10 +89,14 @@ def check_records(tmp, jc):
         legal = [x.split()[1:] for x in lines if x.startswith("legal-index")]
         planes = [x.split()[1:] for x in lines if x.startswith("planes")]
         check(len(legal) == len(rec["samples"]) == len(planes), f"{f.name}: replies")
+        check([s["ply"] for s in rec["samples"]] == list(range(len(mv))), f"{f.name}: every position recorded")
         for s, li, pl in zip(rec["samples"], legal, planes):
             idx = [i for i, _ in s["policy"]]
-            check(sorted(idx) == sorted(int(x) for x in li) and len(set(idx)) == len(idx), f"{f.name} ply {s['ply']}: policy indices = legal set")
-            check(abs(sum(p for _, p in s["policy"]) - 1) < 1e-3, f"{f.name} ply {s['ply']}: policy sum")
+            if s["full"]:
+                check(sorted(idx) == sorted(int(x) for x in li) and len(set(idx)) == len(idx), f"{f.name} ply {s['ply']}: policy indices = legal set")
+                check(abs(sum(p for _, p in s["policy"]) - 1) < 1e-3, f"{f.name} ply {s['ply']}: policy sum")
+            else:
+                check(idx == [], f"{f.name} ply {s['ply']}: no policy target for a fast search")
             want_planes = np.array(pl, dtype=np.float32).reshape(1, M.NUM_PLANES, 16, 16)
             got = M.unpack(np.frombuffer(base64.b64decode(s["planes"]), dtype=np.uint8)[None], [s["progress"]])
             # progress is written with limited precision
@@ -148,6 +152,33 @@ def free_port():
     return p
 
 
+def check_filter(tmp):
+    """Mate filter: no move of a filtered game lets the opponent mate within
+    3 plies (the engine's solver, same node budget), unless the record says
+    every candidate did."""
+    out = tmp / "filter"
+    rc, lines, err = engine([AZ], [f"selfplay --games 2 --seed 11 --sims 16 --batch 8 --full-prob 1 --temp-plies 6 "
+                                   f"--noise 0 --record 0 --mate-filter-nodes 10000 --ply-cap 120 --out {out}"])
+    check(rc == 0, "filtered selfplay: " + err[-300:])
+    changed = 0
+    for f in sorted(out.glob("game_*.json")):
+        rec = json.loads(f.read_text())
+        st, mv = rec["stats"], rec["moves"]
+        changed += st["filter_changed"]
+        check(st["filter_checks"] > 0 and rec["samples"] == [], f"{f.name}: filter stats, no samples")
+        if st["filter_all_unsafe"]:
+            continue
+        cmds = []
+        for k in range(1, len(mv) + 1):
+            cmds += ["position startpos moves " + " ".join(mv[:k]), "status", "mate 3 10000"]
+        rc, lines, _ = engine([REF, "batch"], cmds)
+        st_lines = [x for x in lines if x.startswith("status")]
+        mates = [x for x in lines if x.startswith("mate")]
+        bad = [k for k in range(len(mv)) if st_lines[k] == "status ongoing" and mates[k].split()[1] == "mate"]
+        check(not bad, f"{f.name}: moves allowing a mate in 3 at plies {bad}")
+    check(changed > 0, f"the filter changed {changed} moves")
+
+
 def check_rules(tmp, rec_any, rec_lower):
     ck = tmp / "lower.pt"
     r = subprocess.run([PY, str(ROOT / "az/train.py"), "--games-dirs", str(rec_lower), "--out", str(ck),
@@ -193,13 +224,30 @@ def check_rules(tmp, rec_any, rec_lower):
     buf = B.Buffer([str(rec_lower)], M.rules_of(state))  # from JSON, writes the cache
     check(len(buf) > 0, "buffer has samples")
     cached = B.Buffer([str(rec_lower)], M.rules_of(state))
-    check(len(cached) == len(buf) and all(np.array_equal(x, y) for x, y in zip(buf.packed, cached.packed))
-          and all(np.array_equal(x, y) for x, y in zip(buf.idx, cached.idx))
-          and all(np.array_equal(x, y) for x, y in zip(buf.p, cached.p))
-          and np.array_equal(buf.z, cached.z) and np.array_equal(buf.progress, cached.progress),
+    check(len(cached) == len(buf) and cached.games == buf.games
+          and all(np.array_equal(x, y) for k in ("packed", "idx", "p", "z", "progress", "starts")
+                  for x, y in zip(getattr(buf, k), getattr(cached, k)))
+          and np.array_equal(buf.pg, cached.pg) and np.array_equal(buf.pr, cached.pr),
           "cached buffer = parsed buffer")
-    n_json = sum(len(json.loads(f.read_text())["samples"]) for f in rec_lower.rglob("game_*.json"))
-    check(len(buf) == n_json, "buffer holds every sample")
+    recs = [json.loads(f.read_text()) for f in rec_lower.rglob("game_*.json")]
+    n_full = sum(s["full"] for r in recs for s in r["samples"])
+    n_all = sum(len(r["samples"]) for r in recs)
+    check(len(buf) == n_full and buf.value_positions == n_all and n_full < n_all,
+          f"buffer: {n_full} policy rows, {n_all} value positions")
+    check(all(r["samples"][0]["full"] in (True, False) for r in recs), "records mark full searches")
+    # Value rows: every game about equally often, any of its positions.
+    vr = np.random.default_rng(3)
+    gs, rs = buf.value_rows(40_000, vr)
+    per_game = np.bincount(gs, minlength=buf.games)
+    check(per_game.min() > 0.8 * 40_000 / buf.games and per_game.max() < 1.2 * 40_000 / buf.games,
+          f"value rows per game {per_game.min()}..{per_game.max()}")
+    check(bool(np.all(rs < buf.lengths[gs])) and len(set(zip(gs.tolist(), rs.tolist()))) > 0.9 * n_all,
+          "value rows cover the positions")
+    vp, vt = buf.value_batch(gs[:8], rs[:8], np.zeros(8, bool))
+    check(torch.equal(vp, M.unpack(np.stack([buf.packed[g][r] for g, r in zip(gs[:8], rs[:8])]),
+                                   np.array([buf.progress[g][r] for g, r in zip(gs[:8], rs[:8])])))
+          and np.array_equal(vt, B.wdl_targets(np.array([buf.z[g][r] for g, r in zip(gs[:8], rs[:8])]))),
+          "value batch")
     torch.manual_seed(1)
     net = M.TenjikuNet(16, 1)
     opt = torch.optim.Adam(net.parameters(), 3e-3)
@@ -231,6 +279,7 @@ def main():
         check_mirror(rec_lower)
         check_gather()
         check_rules(tmp, rec_any, rec_lower)
+        check_filter(tmp)
     print(f"az_test: {checks} checks, {failures} failures ({time.time() - t0:.0f}s)")
     return 1 if failures else 0
 

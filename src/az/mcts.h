@@ -122,6 +122,12 @@ class Mcts {
                       const std::vector<uint64_t>& gameHashes, int gamePly, Evaluator& eval,
                       std::mt19937_64& rng);
 
+  // Root moves (canonical frame) that the next search() must not search
+  // or choose, as for moves that lose at once (the evaluation's mate
+  // filter, selfplay.h). Ignored if it would leave no move that does not
+  // lose at once.
+  std::vector<tenjiku::Move> rootForbidden;
+
  private:
   struct Descent {
     std::vector<std::pair<int, int>> path;  // (node, edge) from the root
