@@ -256,3 +256,51 @@ only from 4.02 to 3.95 (`any`) and from 5.18 to 4.82 (`lower_only`),
 measured at the end of the first and last iterations.
 The numbers mostly show what search with exact rule terminals does on top
 of a weak prior. They are not estimates of the rules' balance.
+
+## Mate filter (evaluation only)
+
+`tenjiku-az selfplay --mate-filter-nodes N` (and `az/eval_games.py
+--extra`) forbids a chosen move if the opponent then has a mate within 3
+plies. The mate is proven by `src/mate.h` within N nodes; an unproven
+mate counts as safe. The search is then run again without that move,
+until the chosen move is safe. If every move that does not lose at once
+allows such a mate, the first choice is played. It is never used in
+self-play or training.
+
+Evaluation settings (128 simulations, no noise, moves sampled for 8
+plies), 200 games each, N = 10,000:
+
+| | `any`, 20k net (v1) | `any`, 20k net, filter | `lower_only`, untrained | `lower_only`, untrained, filter |
+|---|---|---|---|---|
+| Mean / median length | 22.2 / 9 | 89.6 / 73.5 | 167.3 / 135 | 285.3 / 204 |
+| Within 20 plies | 70.0% | 20.0% | 0 | 0 |
+| Sente wins | 54.0% | 26.0% | 20.0% | 16.5% |
+| Draws | 8.0% | 48.5% (all repetition) | 52.5% | 65.5% (8 at the ply cap) |
+| Moves checked | | 17,618 | | 56,847 |
+| First choice forbidden | | 380 (2.2%), in 148 games | | 1,149 (2.0%), in 86 games |
+| Every candidate allowed a mate | | 103 moves | | 69 moves |
+
+The unfiltered `any` column is the 20,000-game row of
+`az/progress_any_v1.md` (other opening seeds).
+
+### Where the short `any` games are lost (v1 net at 20,000 games)
+
+There were 140 decisive evaluation games of 20 plies or fewer. In each, the
+loser's critical move is the last one before the winner first has a mate
+within 3 plies (20,000-node solver; no position stayed undecided). At that
+move, the loser's legal moves were classified:
+
+| Loser's ply | Games | Legal (median) | Safe (median) | Safe share of the net's prior | Visit share on safe moves | Most visited move safe |
+|---|---|---|---|---|---|---|
+| 1–2 | 32 (all ply 2) | 71 | 3 | 9% (median) | 5% | 0 of 32 |
+| 3–8 | 89 | 87 | 5 | 10% | 6% | 15 of 89 |
+| 9–20 | 19 | 109 | 5 (7 games with none) | 10% | 6% | 2 of 19 |
+
+* Sente never lost on its first move.
+* All 32 ply-2 losses follow one of two Sente first moves. After 7l7k, 3
+  of 71 Gote replies are safe; it was played in 35 games and Gote lost 26
+  of them at once. After 11m3e+, 5 of 73 replies are safe; it was played in
+  19 games and Gote lost 6 of them at once.
+* Over all 72 first moves, 90.7% of Gote's replies are safe. Weighted by
+  how often the net played each first move as Sente in these 200 games,
+  69.5% are.
