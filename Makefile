@@ -8,7 +8,12 @@ UNIT := tests/unit_tests
 SELF := tests/selfcheck
 GAMECHECK := tests/gamecheck
 MATETEST := tests/mate_test
+AZTEST := tests/az_encode_test
 SURVEY := tools/mate_survey
+AZBIN := tenjiku-az
+AZSRC := src/az/encode.cpp src/az/mcts.cpp src/az/selfplay.cpp src/az/eval_client.cpp
+AZHDR := src/az/encode.h src/az/mcts.h src/az/selfplay.h src/az/eval_client.h
+AZPY ?= .venv/bin/python
 TESTLIB := tests/slow_movegen.cpp
 TESTHDR := tests/slow_movegen.h tests/check.h tests/positions.h
 
@@ -28,6 +33,16 @@ $(GAMECHECK): $(SRC) $(TESTLIB) tests/gamecheck.cpp $(HDR) $(TESTHDR)
 
 $(MATETEST): $(SRC) $(TESTLIB) tests/mate_test.cpp $(HDR) $(TESTHDR)
 	$(CXX) $(CXXFLAGS) -Isrc -o $@ $(SRC) $(TESTLIB) tests/mate_test.cpp
+
+$(AZBIN): $(SRC) $(AZSRC) src/az/main.cpp $(HDR) $(AZHDR)
+	$(CXX) $(CXXFLAGS) -o $@ $(SRC) $(AZSRC) src/az/main.cpp
+
+$(AZTEST): $(SRC) $(AZSRC) $(TESTLIB) tests/az_encode_test.cpp $(HDR) $(AZHDR) $(TESTHDR)
+	$(CXX) $(CXXFLAGS) -Isrc -o $@ $(SRC) $(AZSRC) $(TESTLIB) tests/az_encode_test.cpp
+
+aztest: $(BIN) $(AZBIN) $(AZTEST)
+	./$(AZTEST)
+	$(AZPY) tests/az_test.py
 
 $(SURVEY): $(SRC) tools/mate_survey.cpp $(HDR)
 	$(CXX) $(CXXFLAGS) -pthread -Isrc -o $@ $(SRC) tools/mate_survey.cpp
@@ -66,6 +81,6 @@ play: $(BIN)
 	./$(BIN) play --seed $(SEED) --games $(GAMES)
 
 clean:
-	rm -f $(BIN) $(UNIT) $(SELF) $(GAMECHECK) $(MATETEST) $(SURVEY)
+	rm -f $(BIN) $(UNIT) $(SELF) $(GAMECHECK) $(MATETEST) $(SURVEY) $(AZBIN) $(AZTEST)
 
-.PHONY: all test selfcheck-long gamecheck-long mate-test survey play clean
+.PHONY: all test selfcheck-long gamecheck-long mate-test survey play clean aztest

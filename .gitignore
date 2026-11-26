@@ -5,8 +5,12 @@
 /tests/gamecheck
 /tests/mate_test
 /tools/mate_survey
+/tenjiku-az
+/tests/az_encode_test
+/az/data/
 __pycache__/
 
 # separate checkouts used as references (not part of this repository)
 /daishogi/
 /chushogi/
+/.venv/
