@@ -1,0 +1,4 @@
+any on depth 4: perft 36701506
+any off depth 4: perft 36701506
+lower_only on depth 4: perft 33114172
+lower_only off depth 4: perft 33114172

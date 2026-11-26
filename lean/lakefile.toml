@@ -1,0 +1,10 @@
+name = "tenjiku"
+version = "0.1.0"
+defaultTargets = ["tenjiku-lean"]
+
+[[lean_lib]]
+name = "Tenjiku"
+
+[[lean_exe]]
+name = "tenjiku-lean"
+root = "Main"

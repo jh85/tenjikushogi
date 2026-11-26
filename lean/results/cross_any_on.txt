@@ -1,0 +1,1 @@
+any on: {'scatter': 50, 'moves': 134591, 'sparse': 50, 'matenet': 50, 'burnnet': 50, 'game': 438, 'final': 11}; 0 positions differ

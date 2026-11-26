@@ -1,0 +1,1 @@
+lower_only on: {'scatter': 349, 'moves': 188497, 'sparse': 349, 'matenet': 348, 'burnnet': 348}; 0 positions differ
