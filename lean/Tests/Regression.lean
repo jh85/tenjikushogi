@@ -82,6 +82,9 @@ def burn2Board := "8ki7/16/16/16/16/16/16/6+CHfiFI+ch6/16/16/16/16/16/16/16/7KI8
 #guard !accepts onOpt ("8ki7/16/16/16/16/16/16/16/16/16/16/16/16/16/16/16/7KI8 b - 1")
 #guard ["x", "B"].all fun s => !accepts onOpt (kings ++ " " ++ s ++ " - 1")
 #guard ["0", "-1", "+1", "abc"].all fun n => !accepts onOpt (kings ++ " b - " ++ n)
+#guard ["01", "00", "010"].all fun n => !accepts onOpt (kings ++ " b - " ++ n)  -- v1.7
+#guard ["1", "10", "27", "1000", "999999999"].all fun n => accepts onOpt (kings ++ " b - " ++ n)
+#guard ["1000000000", "1234567890", "99999999999"].all fun n => !accepts onOpt (kings ++ " b - " ++ n)  -- v1.8
 #guard !accepts onOpt (kings ++ " b - 1 7") && !accepts onOpt (kings ++ " b 1")
 #guard accepts onOpt ("PA15/16/16/16/16/16/16/16/8ki7/16/16/16/16/16/16/7KI8 w - 1")  -- dead pawn
 -- 7.1: the example table (RG on 8m; pawn, empty, bishop, VG, FK above it on file 8).

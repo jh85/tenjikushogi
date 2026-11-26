@@ -39,7 +39,8 @@ reserved code, `+` on a piece that cannot promote, `++`, a rank that does
 not add up to 16 squares, an empty-square count of 0, above 16 or with a
 leading zero (a run of digits is one number), a board without exactly 16
 ranks, a bad side to move, a bad tetrarch order, a move number that is not
-a positive decimal integer, and more than four fields. Dead pieces (an
+a positive decimal integer of at most 9 digits written without sign or
+leading zero (`1`, `27`, `999999999`; not `0`, `01`, `+1`, `1000000000`), and any field after the fourth. Dead pieces (an
 unpromoted pawn, lance or iron general on the last rank, a knight on the
 last two ranks) and positions without a royal piece are accepted; the
 latter are finished games (RULES.md section 9, v1.6).

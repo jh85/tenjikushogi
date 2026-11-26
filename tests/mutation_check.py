@@ -98,6 +98,8 @@ MUTANTS = [
      "    if (k == Pawn && y == (upper ? 0 : 15)) return fail(error, \"dead\");\n    pos.board[makeSq(x, y)] = makePiece("),
     ("SFEN: leading zero accepted (v1.6)", "src/notation.cpp",
      "      if (c == '0' && i + 1 < b.size()", "      if (false && i + 1 < b.size()"),
+    ("SFEN: move number 01 accepted (v1.7)", "src/notation.cpp",
+     "    if (n[0] == '0') return fail", "    if (false) return fail"),
     ("no royal: set-up position has moves (v1.6)", "src/movegen.cpp",
      "  if (theirRoyals == 0 || pos.royals(us) == 0) return out;", "  if (false) return out;"),
     ("repetition: threefold", "src/game.cpp",

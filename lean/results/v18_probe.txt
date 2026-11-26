@@ -1,0 +1,20 @@
+# SFEN probe after the v1.7 and v1.8 updates. name | ./tenjiku batch | tenjiku-lean
+mvnum '1'      |                                          | ok
+mvnum '10'     |                                          | ok
+mvnum '27'     |                                          | ok
+mvnum '1000'   |                                          | ok
+mvnum '123456789' |                                          | ok
+mvnum '999999999' |                                          | ok
+mvnum '1000000000' | error bad sfen: bad move number          | error bad move number 1000000000
+mvnum '1234567890' | error bad sfen: bad move number          | error bad move number 1234567890
+mvnum '0'      | error bad sfen: bad move number (leading | error bad move number 0
+mvnum '00'     | error bad sfen: bad move number (leading | error bad move number 00
+mvnum '01'     | error bad sfen: bad move number (leading | error bad move number 01
+mvnum '010'    | error bad sfen: bad move number (leading | error bad move number 010
+mvnum '+1'     | error bad sfen: bad move number          | error bad move number +1
+mvnum '-1'     | error bad sfen: bad move number          | error bad move number -1
+mvnum '1 7'    | error bad sfen: expected 1-4 space-separ | error more than four fields
+mvnum '1 7 8'  | error bad sfen: expected 1-4 space-separ | error more than four fields
+status 16/7KI8 b - 1 | status win sente royal                   | status win sente noroyal
+status 16/7KI8 w - 1 | status win sente royal                   | status win sente noroyal
+status 16/16 b - 1 | status draw noroyals                     | status draw noroyal

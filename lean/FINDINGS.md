@@ -1,4 +1,4 @@
-# Findings: RULES.md v1.4 under formalization (all resolved in v1.6)
+# Findings: RULES.md v1.4 under formalization (F1–F15 resolved in v1.6, F16–F17 in v1.7, F18 in v1.8)
 
 Stage 5 models sections 2–10 in Lean 4 (`lean/Tenjiku/`) from RULES.md
 alone. This file records every place where the text left a case open,
@@ -15,17 +15,19 @@ text. Where both made the same choice, that shows the text was read the same
 way twice. It does not show that the text settles the question.
 
 **Status.** All fifteen findings were accepted and are resolved in RULES.md
-v1.6 (`RULES_v1.6.md`, 2026-11-26). Each entry below says where. Both
+v1.6 (2026-11-26; RULES.md is now v1.8, which keeps these). Each entry below says where. Both
 programs were updated to v1.6 (see "Behaviour changed by v1.6" at the end),
 and the example positions are regression tests in `tests/unit_tests.cpp`
 (`testFindingsV16`) and `lean/Tests/Regression.lean`. Reading v1.6 raised
-two new points, F16 and F17, which are open.
+two new points, F16 and F17; both are resolved in v1.7 (RULES.md,
+2026-11-26), and both programs follow v1.7 (see "Behaviour changed by
+v1.7"). Checking v1.7 raised F18, resolved in v1.8 (RULES.md, 2026-11-26).
 
 Kinds: **C** contradiction, **G** gap (case not covered), **R** reading
 forced, **E** editorial (wording that is wrong or loose, but where the
 intent is clear).
 
-| # | Kind | Section | Subject | Resolved in v1.6 |
+| # | Kind | Section | Subject | Resolved in |
 |---|---|---|---|---|
 | F1 | C | 7.3 vs 5, 7.4 | The "plain terms" burn bullets ignore freezing | 7.3, both bullets ("unfrozen") |
 | F2 | G | 5 step 6 | Order of burning between fire demons | 5 step 6 (simultaneous) |
@@ -42,8 +44,9 @@ intent is clear).
 | F13 | G | 11.1 | Parser rejections not listed | 11.1 |
 | F14 | E | 7.4 | "Suicide move" is undefined | 7.4 (phrase dropped) |
 | F15 | R | 10, 9.4 | Mate depends on the game history | 10 |
-| F16 | C | 9, 9.3 | v1.6: a finished set-up position has no legal moves, so 9.3 also applies | **open** |
-| F17 | G | 11.1 | v1.6: move number with a leading zero (`01`) | **open** |
+| F16 | C | 9, 9.3 | v1.6: a finished set-up position has no legal moves, so 9.3 also applies | v1.7: 9.3 (only while both sides have a royal) |
+| F17 | G | 11.1 | v1.6: move number with a leading zero (`01`) | v1.7: 11.1 (no sign, no leading zero) |
+| F18 | G | 11.1 | v1.7: very long move numbers; the two programs differ at 10 digits | v1.8: 11.1 (at most 9 digits) |
 
 ---
 
@@ -363,7 +366,7 @@ that ignores repetition can report a mate that a fourth occurrence escapes.
 
 ---
 
-### F16 (C, open): a finished set-up position and rule 9.3
+### F16 (C): a finished set-up position and rule 9.3
 
 **Text (v1.6).** Section 9, preamble: a position in which a side has no
 royal piece is a finished game: "there are no legal moves, the side that
@@ -382,7 +385,15 @@ decided before 9.3 is considered.
 **Suggested fix.** In 9.3: "A player who has no legal move on their turn,
 in a game that is not already over, loses."
 
-### F17 (G, open): move number with a leading zero
+**Resolved in v1.7, section 9.3.** "This rule applies only while both sides
+have a royal piece; a position in which a side has none is already finished
+and is decided by the paragraph above." This covers both cases above (the
+set-up position and the final position after a 9.1 win). Both programs
+already decided these positions by the preamble before 9.3, so neither
+changed; the regression cases (`noroyal`, `noroyal2`, no royal on either
+side) pass unchanged.
+
+### F17 (G): move number with a leading zero
 
 **Text (v1.6).** 11.1 rejects "an empty-square count that is 0, greater
 than 16 or written with a leading zero" and "a move number that is not a
@@ -396,7 +407,55 @@ the text does not settle it.
 **Suggested fix.** Either "a move number that is not a positive decimal
 integer without leading zeros", or say that leading zeros are allowed there.
 
+**Resolved in v1.7, section 11.1.** The parser rejects "a move number that is
+not a positive decimal integer written without sign or leading zero (`1`,
+`27`; not `0`, `01`, `+1`), and any field after the fourth". Both programs
+now reject `01` and `010`, which they accepted before (`00` was already
+rejected, as its value is 0); the rest was already as v1.7 says.
+
+### F18 (G): very long move numbers
+
+**Text (v1.7).** 11.1 rejects a move number "that is not a positive decimal
+integer written without sign or leading zero". It does not say whether a
+parser may also reject a positive integer that is too large to store.
+
+**What the programs do.** `./tenjiku` stores the move number in an `int` and
+rejects more than 9 digits (`1234567890` is rejected with "bad move
+number"). The Lean model uses unbounded `Nat` and accepts any length. So the
+two programs disagree on `… b - 1234567890`, and only there
+(`results/v18_probe.txt`). No game reaches such a number, the move number is
+informational (11.1 item 4), and the cross-check never produces one. I
+changed neither program.
+
+**Suggested fix.** Either state a limit (for example "at most 9 digits", or
+"at most 2³¹ − 1"), or require that every positive integer be accepted, in
+which case the engine must not store the number in an `int`.
+
+**Resolved in v1.8, section 11.1.** A move number has at most 9 digits
+(`999999999` is accepted, `1000000000` and longer are rejected). This is
+what `./tenjiku` already did, so the engine is unchanged; the Lean model
+now rejects 10 or more digits too. Both programs have regression tests at
+the boundary (`tests/unit_tests.cpp`, `lean/Tests/Regression.lean`).
+
 ---
+
+## Behaviour changed by v1.7 and v1.8
+
+Probed on both programs (`lean/results/v18_probe.txt`, script
+`lean/probe.sh`):
+
+| Input or case | Under v1.6 | v1.7 / v1.8 | Now |
+|---|---|---|---|
+| Move number `01`, `010` | accepted (read as 1 and 10) | reject | both reject |
+| Move number `00` | rejected (its value is 0) | reject | unchanged |
+| Move number `0`, `+1`, `-1`, five or six fields | rejected | reject | unchanged |
+| Move number `1`, `10`, `27`, `1000` | accepted | accept | unchanged |
+| Move number of 10 or more digits (`1000000000`) | engine rejected, Lean accepted (F18) | v1.8: reject | both reject |
+| Status of a position where a side has no royal | decided by the no-royal paragraph, never by 9.3 | same | unchanged |
+
+So v1.7 changes both programs in one place, the leading zero in a move
+number, and v1.8 changes the Lean model in one place, the 9-digit limit. No move, position after a move or game result in the cross-check
+sample changed (see CROSSCHECK.md).
 
 ## Behaviour changed by v1.6
 
@@ -436,4 +495,5 @@ These were checked by computation, with no proof:
 
 Left for step 3 as theorems: 6.3's continuation squares, 7.2's pass
 condition, section 8's dead pieces, and that 9.3 and 9.4 never apply
-together.
+together. Of these, step 3 proved the last two (`dead_no_moves`,
+`section9_no_conflict`); see NOTES.md.

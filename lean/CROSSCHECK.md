@@ -1,21 +1,22 @@
 # Cross-check: Lean model against ./tenjiku (stage 5, step 2)
 
-**Rerun under RULES.md v1.6 (2026-11-26).** After both programs were
-updated to v1.6 (FINDINGS.md, "Behaviour changed by v1.6"), everything below
-was rerun (`rerun_v16.sh`, `results/rerun_v16.txt`). The Lean binary used
-was the final one, including the refactors made for the proofs.
+**Rerun under RULES.md v1.8 (2026-11-26).** Both programs follow v1.8
+(FINDINGS.md, "Behaviour changed by v1.6" and "by v1.7 and v1.8"). Everything
+below was rerun (`rerun_v17.sh`, `results/rerun_v17.txt`; the C++ suite again
+after the v1.8 unit tests were added, `results/cpp_tests_v18.txt`). Earlier
+reruns under v1.6 (`results/rerun_v16.txt`) gave the same results.
 
 | Check | Result |
 |---|---|
-| C++ `make test` (unit, selfcheck, gamecheck, mate_test) | 0 failures (`results/cpp_tests_v16.txt`) |
+| C++ `make test` (unit, selfcheck, gamecheck, mate_test) | 0 failures |
 | `tests/az_encode_test` | 0 failures |
-| `tests/az_test.py` | not run: it trains on the GPU and uses `tenjiku-az`, which the running AlphaZero job owns |
-| `tests/mutation_check.py` (59 mutants, 2 of them new for v1.6) | 59/59 caught |
+| `tests/az_test.py` | not run yet: it runs `tenjiku-az` and trains on the CPU, so it waits for a gap between AlphaZero runs |
+| `tests/mutation_check.py` (60 mutants, 3 of them new for v1.6–v1.7) | 60/60 caught |
 | Lean regression tests (`Tests/Regression.lean`) | all pass |
 | Cross-check, all 7,652 positions, 4 option combinations | 0 differences |
 | Perft depth 4, 4 option combinations | equal to section 12 |
 | Symmetry test, theorem (g) (`results/symcheck.txt`) | 0 failures |
-
+| SFEN probe, move numbers and no-royal status (`results/v18_probe.txt`) | both programs agree on every case |
 
 The Lean model (`lean/Tenjiku/`, run as `.lake/build/bin/tenjiku-lean`) was
 written from RULES.md alone. Here it is compared with the C++ reference

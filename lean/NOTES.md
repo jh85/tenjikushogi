@@ -4,7 +4,7 @@
 
 | Path | Contents |
 |---|---|
-| `Tenjiku/` | The executable model of RULES.md sections 2–10 (v1.6), both rule options. About 900 lines, core Lean 4 only (v4.36.0, no Mathlib). |
+| `Tenjiku/` | The executable model of RULES.md sections 2–10 (v1.8), both rule options. About 900 lines, core Lean 4 only (v4.36.0, no Mathlib). |
 | `Main.lean` | `tenjiku-lean`, a line protocol used by the cross-checks (`legal`, `transitions`, `status`, `perft`, `symcheck`, ...). |
 | `Tests/Regression.lean` | The finding positions and SFEN cases as `#guard` checks, run on every build. |
 | `Proofs/` | The theorems of step 3, about 2,100 lines. `Proofs/Summary.lean` prints the axioms each one uses (`results/axioms.txt`). |
@@ -105,7 +105,66 @@ Things that cost the most time, worth knowing for the next variant:
 * **Tenjiku-specific:** freezing and seniority (b and c), the burn rules
   and the tetrarch area move (f). They carry over only if the variant keeps
   those pieces.
-* **Not done, and the next thing to do:** (g). With the generator
-  traversal now in place (`Proofs/Generators.lean`), a symmetry proof is a
-  second traversal of the same twelve cases, plus commuting lemmas for
-  `offset`, `neighbours` and `dist` under `rotSq` and `mirSq`.
+* **Not done:** (g). See the next section.
+
+## Theorem (g): what a proof would need
+
+(g) is stated in `Proofs/Symmetry.lean` with `sorry`. It is tested exactly
+on 7,652 positions, but not proved. With the model as it is, a proof would
+need these steps, in order:
+
+1. **Geometry under the two maps.** `rotSq` and `mirSq` are involutions of
+   the 256 squares. `offset` commutes with them, once directions are mapped
+   too: (dx, dy) becomes (−dx, −dy) under rotation and (−dx, dy) under
+   mirroring. Both maps preserve `dist`, and `neighbours` commutes with them
+   as a set. A few hundred lines, in the style of `Proofs/Geometry.lean`.
+2. **Piece data.** Under rotation with colours swapped, a piece's absolute
+   directions are negated, because "forward" depends on colour. Under
+   mirroring, the profile maps to itself: `profiles_symmetric` (already
+   proved) is the only data fact needed. The 7.1 jump ranks and the
+   promotion table don't change under either map.
+3. **Board queries.** `at`, `isEmpty`, `isColor`, `royals` and
+   `tetrarchSquares` commute with the maps (`royals` with colours swapped).
+4. **The twelve generators, one by one.** For each, a move is in the image's
+   list exactly when it is the image of a move in the original list. This is
+   a second pass over the case structure of `Proofs/Generators.lean`. It has
+   to be stated on sets, not lists: the maps change the order in which rays
+   and neighbours are visited, and `eraseDups` keeps first occurrences.
+5. **Freezing and burning.** Mapping the order with `List.map` gives
+   `activeTetrarchs`, `frozenWith` and the burn victims commuting with the
+   maps. This repeats the fold-simulation of `Proofs/Freeze.lean` once more.
+6. **`playMove`.** Captures, step 6, `pruneOrder` and the result commute.
+   The positions are rebuilt arrays, so equal positions also need array
+   extensionality for a 256-entry board, plus the size lemma.
+7. **Games.** Repetition (9.4) commutes because both maps are injective on
+   positions. Check (section 10) commutes because it is defined by results.
+
+Estimated cost: 800 to 1,200 lines, about as much as (b) and (c) together.
+Steps 4 and 6 are the bulk.
+
+**Would it be cheaper if the model were built symmetric from the start?**
+Yes, and much more so in a larger variant:
+
+* **Rotation, by construction.** Generate moves only for Sente, and define
+  Gote's moves as rotate, generate, rotate back. Then the rotation half of
+  (g) follows from rotation being an involution, a few lines instead of a
+  traversal. The cross-check against the C++ engine would still test that
+  this definition agrees with an engine that does not use it.
+* **Mirroring, by combinators.** Build every movement from a small set of
+  combinators (step, ray, jump, range-limited ray, area, hook) written
+  against an abstract board isometry. Equivariance is then proved once per
+  combinator, for any isometry that maps the piece's profile to itself. Each
+  piece inherits it; mirror symmetry of the profiles is the table fact that
+  `decide +kernel` already checks.
+* **Scaling.** With the current model the cost grows with the number of
+  hand-written generators. With combinators it grows with the number of
+  combinators. Maka dai dai and taikyoku add many pieces but few new kinds
+  of movement, so that is the larger saving. Board size does not matter in
+  either design.
+* **Do it before the model is fixed.** It changes the model's structure, so
+  the cross-check and the generator proofs would have to be redone. That is
+  cheap for a new variant and expensive to retrofit here.
+
+One caveat: rotation by construction turns half of (g) into a definition.
+The theorem then says less about whether the rules are symmetric, and that
+evidence has to come from the cross-check instead.

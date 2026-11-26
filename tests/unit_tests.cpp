@@ -201,6 +201,14 @@ void testNotation() {
   CHECK(!parseSfen(kEmpty + " B - 1", p));
   CHECK(!parseSfen(kEmpty + " b - -1", p));
   CHECK(!parseSfen(kEmpty + " b - +1", p));
+  CHECK(!parseSfen(kEmpty + " b - 01", p));        // v1.7: no leading zero
+  CHECK(!parseSfen(kEmpty + " b - 00", p));
+  CHECK(!parseSfen(kEmpty + " b - 010", p));
+  CHECK(parseSfen(kEmpty + " b - 10", p) && p.moveNumber == 10);
+  CHECK(parseSfen(kEmpty + " b - 27", p) && p.moveNumber == 27);
+  CHECK(parseSfen(kEmpty + " b - 999999999", p) && p.moveNumber == 999999999);  // v1.8: at most 9 digits
+  CHECK(!parseSfen(kEmpty + " b - 1000000000", p));
+  CHECK(!parseSfen(kEmpty + " b - 1234567890", p));
   CHECK(!parseSfen(kEmpty + " b - x", p));
   CHECK(!parseSfen(kEmpty + " b - 1 7", p));      // five fields
   CHECK(!parseSfen(kEmpty + " b 1", p));          // only from the right: "1" is the order

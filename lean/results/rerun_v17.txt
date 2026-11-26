@@ -1,0 +1,39 @@
+== make test
+exit 0
+1041 checks, 0 failures
+5706180 checks, 0 failures
+58886 checks, 0 failures
+19402 checks, 0 failures
+== az_encode_test
+az_encode_test: 2207 positions (31 with 2+ tetrarchs), 29 terminals, 159 at-once wins, 361 searches with forbidden moves, 2851872 checks, 0 failures
+== mutation_check
+mate: non-checking attacker moves                       caught by unit_tests
+mate: ply limit one short                               caught by unit_tests
+60/60 mutants caught
+== lean build (model, regression tests, proofs)
+Build completed successfully (61 jobs).
+== crosscheck sample
+any off: {'scatter': 50, 'moves': 160009, 'sparse': 50, 'matenet': 50, 'game': 537, 'final': 12}; 0 positions differ
+any on: {'scatter': 50, 'moves': 134591, 'sparse': 50, 'matenet': 50, 'burnnet': 50, 'game': 438, 'final': 11}; 0 positions differ
+lower_only off: {'scatter': 50, 'moves': 122302, 'sparse': 50, 'matenet': 50, 'game': 416, 'final': 12}; 0 positions differ
+lower_only on: {'scatter': 50, 'moves': 153485, 'sparse': 50, 'matenet': 50, 'burnnet': 50, 'game': 464, 'final': 12}; 0 positions differ
+== crosscheck dense
+any off: {'scatter': 377, 'moves': 167191, 'sparse': 377, 'matenet': 377}; 0 positions differ
+any on: {'scatter': 349, 'moves': 188903, 'sparse': 349, 'matenet': 348, 'burnnet': 348}; 0 positions differ
+lower_only off: {'scatter': 377, 'moves': 166821, 'sparse': 377, 'matenet': 377}; 0 positions differ
+lower_only on: {'scatter': 349, 'moves': 188497, 'sparse': 349, 'matenet': 348, 'burnnet': 348}; 0 positions differ
+== perft 4
+any on depth 4: perft 36701506
+any off depth 4: perft 36701506
+lower_only on depth 4: perft 33114172
+lower_only off depth 4: perft 33114172
+== symcheck
+total failures: 0
+== probe
+status 16/7KI8 b - 1 | status win sente royal                   | status win sente noroyal
+status 16/7KI8 w - 1 | status win sente royal                   | status win sente noroyal
+status 16/16 b - 1 | status draw noroyals                     | status draw noroyal
+
+real	43m58.310s
+user	73m10.109s
+sys	1m27.958s

@@ -216,6 +216,8 @@ bool parseSfen(const std::string& sfen, Position& out, std::string* error) {
     if (n.empty() || n.size() > 9) return fail(error, "bad move number");
     for (char c : n)
       if (!std::isdigit(static_cast<unsigned char>(c))) return fail(error, "bad move number");
+    // 11.1 (v1.7): no sign and no leading zero, so "0" and "01" are rejected
+    if (n[0] == '0') return fail(error, "bad move number (leading zero)");
     pos.moveNumber = std::stoi(n);
     if (pos.moveNumber < 1) return fail(error, "bad move number");
   }

@@ -1,6 +1,6 @@
 # Tenjiku Dai Shogi (天竺大将棋) — Adopted Rules
 
-Version 1.4, 2026-11-25. This is the normative rule specification for the C++
+Version 1.8, 2026-11-26. This is the normative rule specification for the C++
 implementation. Tenjiku dai shogi has no official rules; the historical
 sources are terse and modern descriptions disagree. This document fixes one
 rule set. Appendix A records each disputed point, the choice made and why.
@@ -96,7 +96,9 @@ Movement terms are defined in section 4. Counts are per side.
 
 A promoted piece moves exactly like the piece named in the "Promotes to"
 column and has all of that piece's special properties (royalty, jump rank,
-burning, freezing). Seven movements occur only on promoted pieces:
+burning, freezing). Eight promoted kinds
+either move in a way that is not in table 3.2 or, in the case of the crown
+prince, have a property that is not in it:
 
 | Promoted code | Piece | 駒 | Movement |
 |---|---|---|---|
@@ -176,16 +178,20 @@ A turn consists of one move by one piece, resolved in this order:
 2. **Movement and capture.** The piece moves; captures by displacement and
    igui happen as the piece moves. If at any point in this step the opponent
    has no royal piece left, the game ends at once and the mover wins; steps
-   3–6 are skipped.
+   3–6 are skipped, except that the tetrarch seniority order is brought up
+   to date as in step 5, so that the final position is a valid position.
 3. **Promotion**, if the move is eligible and the player chooses it
    (section 8).
 4. **Passive burn.** If the moved piece now stands adjacent to an enemy fire
    demon that was on the board and not frozen at the start of this turn, and
    that fire demon is still on the board, the moved piece is removed.
 5. **Tetrarch seniority and freezing** are updated (section 7.4).
-6. **Active burn.** Every fire demon of either side that is not frozen burns:
-   all enemy pieces adjacent to it are removed, simultaneously. Tetrarch
-   seniority is then updated once more.
+6. **Active burn.** Every fire demon of either side that is not frozen burns
+   all enemy pieces adjacent to it. The burn is simultaneous over all fire
+   demons: the set of pieces to remove is determined from the position as it
+   stands at the start of this step, and then all of them are removed
+   together. Two adjacent enemy fire demons that are both unfrozen therefore
+   burn each other. Tetrarch seniority is then updated once more.
 7. **Game end** is tested (section 9), and the turn passes to the opponent.
 
 "The moved piece" in step 4 is the piece that made the move, on its final
@@ -298,7 +304,7 @@ and an enemy free king.
 
 ### 7.2 Area move (`VG`, `+BG`, `FI`, `+WB`)
 
-Instead of sliding, a vice general or fire demon may make up to three king
+Instead of its slide or jump-slide, a vice general or fire demon may make up to three king
 steps in one turn, changing direction freely between steps:
 
 * every square entered before the last one must be empty (the piece's own
@@ -319,13 +325,15 @@ It does not slide forward or backward.
 
 Burning follows steps 4 and 6 of section 5. In plain terms:
 
-* **Passive burn.** A piece that ends its move adjacent to an enemy fire
-  demon is removed. Any captures it made during the move stand.
+* **Passive burn.** A piece that ends its move adjacent to an unfrozen enemy
+  fire demon is removed. Any captures it made during the move stand.
 * **Active burn.** A fire demon that ends its move burns every adjacent enemy
   piece.
 * **Passive burn has priority.** A fire demon that ends its move adjacent to
-  an enemy fire demon is itself removed and burns nothing; the stationary
-  fire demon and its neighbours survive.
+  an unfrozen enemy fire demon is itself removed and burns nothing; the
+  stationary fire demon and its neighbours survive. (If the enemy fire demon
+  is frozen, step 4 does not apply: the mover survives and burns it in
+  step 6.)
 * Capturing a fire demon by landing on it is harmless to the capturing piece,
   unless it thereby stands adjacent to a second enemy fire demon.
 * A water buffalo that promotes becomes a fire demon before step 4, so it
@@ -333,9 +341,11 @@ Burning follows steps 4 and 6 of section 5. In plain terms:
   it stands next to an enemy fire demon).
 * A fire demon burns only enemy pieces.
 
-With `tetrarch_freeze = off` the following invariant holds in every position
-between turns and is useful for testing: **no piece stands adjacent to an
-enemy fire demon.** With freezing on, frozen fire demons are the exception.
+The following invariant is useful for testing. In every position reached
+by a move after which the game continues, **no piece stands adjacent to an
+unfrozen enemy fire demon.** With `tetrarch_freeze = off` every fire demon
+is unfrozen. The invariant need not hold in a set-up position, nor in the
+final position of a game won under rule 9.1, where burning is skipped.
 
 ### 7.4 Heavenly tetrarch (`+CH`)
 
@@ -350,7 +360,9 @@ starting square. It has three kinds of move:
    second square onward.
 2. **Area move skipping the first ring.** Up to three king steps, where the
    first step passes through any adjacent square regardless of its contents
-   and the tetrarch cannot stop there. Equivalently, the tetrarch may move to
+   and the tetrarch cannot stop there; the later steps follow section 7.2.
+   The normative statement is the set of destinations: the tetrarch may
+   move to
    * any square at distance 2 that is not occupied by a friendly piece; or
    * any square at distance 3 that is not occupied by a friendly piece and is
      adjacent to an **empty** square at distance 2.
@@ -369,12 +381,15 @@ A tetrarch cannot pass.
   A tetrarch that performs igui keeps its place.
 * **Active tetrarchs** are determined by going through the order from most
   senior to least senior: a tetrarch is active unless it is adjacent to an
-  enemy tetrarch already found active. So when two enemy tetrarchs are
-  adjacent, the one that was there first is active and the newcomer is not.
+  enemy tetrarch already found active. This procedure is the definition.
+  In the simple case of two adjacent enemy tetrarchs with no third one
+  involved, the one that was there first is active and the newcomer is not.
+  With three or more, a newcomer next to an inactive enemy tetrarch can be
+  active.
 * A piece is **frozen** if it is adjacent to an active enemy tetrarch. This
   includes an inactive tetrarch.
 * A frozen piece **cannot move at all** on its owner's turn: no move, no
-  capture, no igui, no pass, and no suicide move. Freezing is tested once, at
+  capture, no igui and no pass. Freezing is tested once, at
   the start of the turn, for the piece's starting square. A piece that comes
   next to an active tetrarch in the middle of a multi-step move finishes
   that move normally.
@@ -418,6 +433,11 @@ and every fire demon is always unfrozen.
 
 Royal pieces are the king (`KI`) and the crown prince (`+DE`).
 
+A position in which a side has no royal piece is a finished game, whether
+it arose in play or was set up from a SFEN: there are no legal moves, the
+side that still has a royal piece has won, and if neither side has one the
+game is a draw.
+
 1. **Capturing the last royal.** If a capture made in step 2 of section 5
    leaves the opponent without a royal piece, the mover wins immediately.
    Burning is not evaluated, so a king that takes the opponent's last royal
@@ -427,6 +447,9 @@ Royal pieces are the king (`KI`) and the crown prince (`+DE`).
    * the opponent has none: the mover wins;
    * the mover has none: the opponent wins.
 3. **No legal move.** A player who has no legal move on their turn loses.
+   This rule applies only while both sides have a royal piece; a position
+   in which a side has none is already finished and is decided by the
+   paragraph above, not by this rule.
 4. **Repetition.** When the same position occurs for the **fourth** time, the
    game ends. A position is the board, the side to move and, with
    `tetrarch_freeze = on`, the tetrarch seniority order. The result is a
@@ -464,6 +487,17 @@ burning the other.
 Because jumping generals ignore lower-ranked pieces, interposing a piece of
 lower rank does not answer a check by a general.
 
+Under the full rules a move into a fourth occurrence also ends the game
+(rule 9.4): as a draw, which is an escape, or as a loss under perpetual
+check. "Mated" is therefore a property of a game with its history, not of a
+position alone. For a position without history the two agree, because no
+fourth occurrence can arise from a line that never repeats a position.
+
+The mate solver works on a single position, ignores rule 9.4, and never
+counts a line that returns to a position already on that line. Its mates
+are therefore valid for a position given without history; if the position
+was reached in a game, a fourth occurrence may still escape the mate.
+
 ## 11. Notation
 
 ### 11.1 SFEN
@@ -484,10 +518,28 @@ lower rank does not answer a check by a general.
    `8h,9g,3c`.
 4. **Move number**: informational.
 
-Fields 2–4 may be omitted and default to `b - 1`. The parser MUST reject a
+Fields may be omitted from the right only (the move number; or the order
+and the move number; or all three). Omitted fields take the values of
+`b - 1`.
+
+A run of digits is always one number token. The parser MUST reject: a
 single letter, a mixed-case code, an unknown code, `+` on a piece that
-cannot promote, a wrong rank length, and a tetrarch order that does not
-list every tetrarch exactly once. It MUST accept dead pieces (section 8).
+cannot promote, a wrong rank length, a number of ranks other than 16, an
+empty-square count that is 0, greater than 16 or written with a leading
+zero, a side to move other than `b` or `w`, a move number that is not a
+positive decimal integer of at most 9 digits written without sign or
+leading zero (`1`, `27`, `999999999`; not `0`, `01`, `+1`, `1000000000`), and any field after the fourth. It MUST accept dead pieces (section 8) and
+positions without a royal piece (section 9).
+
+Tetrarch order, with `tetrarch_freeze = on`:
+
+* The field MUST be a list of exactly the squares that hold a tetrarch,
+  each once; a list that omits a tetrarch, repeats a square or names any
+  other square is rejected.
+* `-`, written or by omission, is valid only if there is no tetrarch on the
+  board. A board with tetrarchs and the order `-` is rejected: the order is
+  part of the position and is never guessed.
+
 With `tetrarch_freeze = off`, a third field that lists squares is accepted
 if it would be valid with freezing on, and is then ignored; the engine
 always writes `-`.
@@ -539,8 +591,11 @@ The generator MUST emit each move once:
   non-promoting form exists (section 11.3).
 * With `jump_capture = lower_only` the rook generals cannot capture the
   enemy rook general (one move each), giving **70**.
-* Perft from the initial position, as computed by the reference engine and
-  cross-checked by its second generator (not by an outside source):
+* Perft from the initial position. Perft(d) counts the move sequences of
+  length d; a finished game has no legal moves and is not expanded, so a
+  game that ends before ply d contributes nothing. Values computed by the
+  reference engine and reproduced by the independent Lean model (not by an
+  outside source):
 
   | Depth | `any` | `lower_only` |
   |---|---|---|
@@ -550,8 +605,8 @@ The generator MUST emit each move once:
   | 4 | 36,701,506 | 33,114,172 |
 
   These values are the same for both settings of `tetrarch_freeze`.
-* With `tetrarch_freeze = off`, no piece is adjacent to an enemy fire demon
-  between turns (section 7.3).
+* In every position reached by a move after which the game continues, no
+  piece is adjacent to an unfrozen enemy fire demon (section 7.3).
 
 ## Appendix A. Decision log
 

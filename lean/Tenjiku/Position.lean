@@ -113,11 +113,13 @@ def parseSfen (opts : Options) (str : String) : Except String Position := do
     | b :: _ => pure b
     | [] => throw "empty SFEN"
   if fields.length > 4 then throw "more than four fields"
-  -- the move number, if given, is a positive decimal integer (11.1, v1.6)
+  -- the move number, if given, is a positive decimal integer of at most 9
+  -- digits, without sign or leading zero (11.1, v1.8)
   match fields[3]? with
   | none => pure ()
   | some t =>
-    if t.isEmpty || !t.all Char.isDigit || t.toNat! == 0 then throw s!"bad move number {t}"
+    if t.isEmpty || t.length > 9 || !t.all Char.isDigit || t.startsWith "0" then
+      throw s!"bad move number {t}"
   let ranks := boardStr.splitOn "/"
   if ranks.length != N then throw "wrong number of ranks"
   let mut cells : Array (Option Piece) := Array.replicate (N * N) none
