@@ -1,0 +1,30 @@
+== az_encode_test
+az_encode_test: 2207 positions (31 with 2+ tetrarchs), 29 terminals, 159 at-once wins, 361 searches with forbidden moves, 2851872 checks, 0 failures
+== mutation_check
+fast check: a mutual burn wins                          caught by mate_test
+mated: a drawing move is not an escape                  caught by unit_tests
+mated without check                                     caught by unit_tests
+mate: losing the royal counts as an escape              caught by unit_tests, mate_test
+mate: a drawing escape ignored (v1.2)                   caught by unit_tests
+mate: non-checking attacker moves                       caught by unit_tests
+mate: ply limit one short                               caught by unit_tests
+59/59 mutants caught
+== crosscheck sample
+any off: {'scatter': 50, 'moves': 160009, 'sparse': 50, 'matenet': 50, 'game': 537, 'final': 12}; 0 positions differ
+any on: {'scatter': 50, 'moves': 134591, 'sparse': 50, 'matenet': 50, 'burnnet': 50, 'game': 438, 'final': 11}; 0 positions differ
+lower_only off: {'scatter': 50, 'moves': 122302, 'sparse': 50, 'matenet': 50, 'game': 416, 'final': 12}; 0 positions differ
+lower_only on: {'scatter': 50, 'moves': 153485, 'sparse': 50, 'matenet': 50, 'burnnet': 50, 'game': 464, 'final': 12}; 0 positions differ
+== crosscheck dense
+any off: {'scatter': 377, 'moves': 167191, 'sparse': 377, 'matenet': 377}; 0 positions differ
+any on: {'scatter': 349, 'moves': 188903, 'sparse': 349, 'matenet': 348, 'burnnet': 348}; 0 positions differ
+lower_only off: {'scatter': 377, 'moves': 166821, 'sparse': 377, 'matenet': 377}; 0 positions differ
+lower_only on: {'scatter': 349, 'moves': 188497, 'sparse': 349, 'matenet': 348, 'burnnet': 348}; 0 positions differ
+== perft 4
+any on depth 4: perft 36701506
+any off depth 4: perft 36701506
+lower_only on depth 4: perft 33114172
+lower_only off depth 4: perft 33114172
+
+real	40m40.012s
+user	67m2.374s
+sys	1m23.000s

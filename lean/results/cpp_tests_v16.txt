@@ -1,0 +1,59 @@
+g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -Isrc -o tests/selfcheck src/types.cpp src/position.cpp src/notation.cpp src/movegen.cpp src/game.cpp src/mate.cpp tests/slow_movegen.cpp tests/selfcheck.cpp
+g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -Isrc -o tests/gamecheck src/types.cpp src/position.cpp src/notation.cpp src/movegen.cpp src/game.cpp src/mate.cpp tests/slow_movegen.cpp tests/gamecheck.cpp
+g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -Isrc -o tests/mate_test src/types.cpp src/position.cpp src/notation.cpp src/movegen.cpp src/game.cpp src/mate.cpp tests/slow_movegen.cpp tests/mate_test.cpp
+./tests/unit_tests
+1036 checks, 0 failures
+./tests/selfcheck
+[jump_capture=any tetrarch_freeze=on]
+  perft: 72 5255
+  12 random games, 3444 plies: [royal gone] 12
+  1500 scatter positions, 377244 moves applied
+[jump_capture=any tetrarch_freeze=off]
+  perft: 72 5255
+  12 random games, 3912 plies: [royal gone] 12
+  1500 scatter positions, 401524 moves applied
+[jump_capture=lower_only tetrarch_freeze=on]
+  perft: 70 4963
+  12 random games, 4307 plies: [royal gone] 12
+  1500 scatter positions, 375725 moves applied
+[jump_capture=lower_only tetrarch_freeze=off]
+  perft: 70 4963
+  12 random games, 5579 plies: [ply limit] 1 [royal gone] 11
+  1500 scatter positions, 399771 moves applied
+selfcheck: 23573 positions (3866 with tetrarch order), 17242 game plies, 48.5 s
+5706180 checks, 0 failures
+./tests/gamecheck
+[jump_capture=any tetrarch_freeze=on]
+  start, random      [win gote burn] 4 [win gote royal] 1 [win sente burn] 3 [win sente royal] 4
+  start, shuffling   [draw repetition] 8 [win gote perpetual] 1 [win sente perpetual] 3
+  sparse, random     [win gote burn] 1 [win gote royal] 4 [win sente burn] 1 [win sente royal] 6
+  sparse, shuffling  [draw repetition] 7 [win gote perpetual] 2 [win sente perpetual] 3
+[jump_capture=any tetrarch_freeze=off]
+  start, random      [win gote burn] 4 [win sente burn] 5 [win sente royal] 3
+  start, shuffling   [draw repetition] 8 [win gote perpetual] 1 [win sente perpetual] 3
+  sparse, random     [win gote burn] 1 [win gote royal] 4 [win sente burn] 2 [win sente royal] 5
+  sparse, shuffling  [draw repetition] 7 [win gote perpetual] 2 [win sente perpetual] 3
+[jump_capture=lower_only tetrarch_freeze=on]
+  start, random      [cutoff] 2 [win gote burn] 2 [win gote royal] 2 [win sente burn] 4 [win sente royal] 2
+  start, shuffling   [draw repetition] 11 [win sente perpetual] 1
+  sparse, random     [win gote burn] 1 [win gote royal] 3 [win sente burn] 3 [win sente royal] 5
+  sparse, shuffling  [draw repetition] 7 [win gote perpetual] 2 [win sente perpetual] 3
+[jump_capture=lower_only tetrarch_freeze=off]
+  start, random      [cutoff] 4 [win gote burn] 3 [win gote royal] 1 [win sente burn] 2 [win sente royal] 2
+  start, shuffling   [draw repetition] 11 [win sente perpetual] 1
+  sparse, random     [win gote burn] 1 [win gote royal] 4 [win sente burn] 2 [win sente royal] 5
+  sparse, shuffling  [draw repetition] 7 [win gote perpetual] 2 [win sente perpetual] 3
+gamecheck: endings [burn] 39 [cutoff] 6 [draw repetition] 66 [perpetual] 30 [royal] 51, 21.5 s
+58886 checks, 0 failures
+./tests/mate_test
+[jump_capture=any tetrarch_freeze=on] predicates: 792 positions; ply 3: 118/224 mates (29 longer than 1 ply); ply 5: 6/12 (6)
+[jump_capture=any tetrarch_freeze=off] predicates: 792 positions; ply 3: 172/224 mates (23 longer than 1 ply); ply 5: 5/12 (5)
+[jump_capture=lower_only tetrarch_freeze=on] predicates: 792 positions; ply 3: 125/224 mates (25 longer than 1 ply); ply 5: 6/12 (6)
+[jump_capture=lower_only tetrarch_freeze=off] predicates: 792 positions; ply 3: 158/224 mates (21 longer than 1 ply); ply 5: 5/12 (5)
+coverage: 185 two-royal checks, 182 positions with a mutual-burn move
+mate_test: 42.4 s
+19402 checks, 0 failures
+
+real	2m9.298s
+user	2m6.650s
+sys	0m1.025s

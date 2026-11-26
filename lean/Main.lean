@@ -10,6 +10,7 @@ against ./tenjiku (stage 5). One command per line:
   status       -> "status ongoing | win sente|gote <reason> | draw <reason>"
   sfen         -> "sfen <board> <side> <order>"
   perft <d>    -> "perft <n>"
+  symcheck     -> "symcheck ok" | "symcheck FAIL ..." (theorem (g), tested)
   quit
 -/
 import Tenjiku
@@ -70,6 +71,12 @@ partial def loop (o : Options) (g : Game) : IO Unit := do
     out.putStrLn ("status " ++ resultStr (g.status o)); out.flush; loop o g
   | ["sfen"] =>
     out.putStrLn ("sfen " ++ g.current.sfen3); out.flush; loop o g
+  | ["symcheck"] =>
+    -- theorem (g), tested: legal moves and results commute with rotation
+    -- (colours swapped) and with mirroring
+    let fs := symFailures o g.current
+    out.putStrLn (if fs.isEmpty then "symcheck ok" else "symcheck FAIL " ++ "; ".intercalate fs)
+    out.flush; loop o g
   | ["perft", d] =>
     out.putStrLn s!"perft {perft o g.current d.toNat!}"; out.flush; loop o g
   | ["counts"] =>

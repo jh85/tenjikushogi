@@ -26,19 +26,23 @@ Two letters, uppercase for Sente and lowercase for Gote; a promoted piece is
 <board> <side to move> <tetrarch order> <move number>
 ```
 
-Fields 2–4 may be omitted (defaults `b - 1`). The tetrarch order lists the
-squares of all tetrarchs, most senior first, separated by commas, or is
-`-`. With `tetrarch_freeze = on` it must list every tetrarch on the board
-exactly once (so `-` is rejected when there are tetrarchs). With
+Fields may be omitted from the right only (defaults `b - 1`). The tetrarch
+order lists the squares of all tetrarchs, most senior first, separated by
+commas, or is `-`. With `tetrarch_freeze = on` it must list exactly the
+squares that hold a tetrarch, each once (so `-`, written or by omission, is
+rejected when there are tetrarchs). With
 `tetrarch_freeze = off` there is no seniority: `-` is written, and on input
 `-` or a valid complete order is accepted and the order is ignored.
 
 The parser rejects a single letter, a mixed-case code, an unknown or
 reserved code, `+` on a piece that cannot promote, `++`, a rank that does
-not add up to 16 squares, a board without exactly 16 ranks, a bad side to
-move, a bad tetrarch order and a move number below 1. Dead pieces (an
+not add up to 16 squares, an empty-square count of 0, above 16 or with a
+leading zero (a run of digits is one number), a board without exactly 16
+ranks, a bad side to move, a bad tetrarch order, a move number that is not
+a positive decimal integer, and more than four fields. Dead pieces (an
 unpromoted pawn, lance or iron general on the last rank, a knight on the
-last two ranks) are accepted.
+last two ranks) and positions without a royal piece are accepted; the
+latter are finished games (RULES.md section 9, v1.6).
 
 The initial position, `startpos` on the command line:
 

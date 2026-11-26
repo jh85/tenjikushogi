@@ -1,0 +1,5 @@
+any on: 2043 positions, 0 failures
+any off: 1830 positions, 0 failures
+lower_only on: 2070 positions, 0 failures
+lower_only off: 1709 positions, 0 failures
+total failures: 0

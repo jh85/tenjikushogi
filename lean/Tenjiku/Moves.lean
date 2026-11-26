@@ -20,7 +20,7 @@ structure Move where
   mid : Option Sq := none
   dst : Sq
   promo : Bool := false
-  deriving DecidableEq, BEq, Repr, Inhabited, Hashable
+  deriving DecidableEq, Repr, Inhabited, Hashable
 
 def Move.toUsi (m : Move) : String :=
   sqName m.src ++ (match m.mid with | some t => sqName t | none => "") ++ sqName m.dst ++
@@ -150,20 +150,27 @@ def genJumpSlide (d : Dir) (own : Nat) : List Move :=
         (if cap then [base s t] else []) ++ (if q.rank < own then go ts (jumped + 1) else [])
   go (ray c s d 1) 0
 
+/-- The 7.2 area move entering square t: it may stop there if t is the start,
+empty or an enemy, and continue from it if t is the start or empty. -/
+def areaVisit (acc : List Sq × List Sq) (t : Sq) : List Sq × List Sq :=
+  if t == s || p.isEmpty t then (acc.1 ++ [t], acc.2 ++ [t])
+  else if isEnemy p c t then (acc.1 ++ [t], acc.2)
+  else acc
+
+/-- One king step of the 7.2 area move from each square of `frontier`:
+(destinations, squares to continue from). A destination is the start, an
+empty square or an enemy piece; only the start and empty squares can be
+passed through. -/
+def areaStep (frontier : List Sq) : List Sq × List Sq :=
+  frontier.foldl (fun acc f => (neighbours f).foldl (areaVisit p c s) acc) ([], [])
+
 /-- 7.2: up to three king steps; squares entered before the last must be
 empty (the start counts as empty once left); the move ends with a capture. -/
 def genArea : List Move :=
-  let stepFrom (frontier : List Sq) : List Sq × List Sq :=
-    -- (destinations, squares to continue from)
-    frontier.foldl (fun (acc : List Sq × List Sq) f =>
-      (neighbours f).foldl (fun (acc : List Sq × List Sq) t =>
-        if t == s || p.isEmpty t then (acc.1 ++ [t], acc.2 ++ [t])
-        else if isEnemy p c t then (acc.1 ++ [t], acc.2)
-        else acc) acc) ([], [])
-  let (d1, f1) := stepFrom [s]
-  let (d2, f2) := stepFrom f1.eraseDups
-  let (d3, _) := stepFrom f2.eraseDups
-  (d1 ++ d2 ++ d3).eraseDups.map (base s)
+  let s1 := areaStep p c s [s]
+  let s2 := areaStep p c s s1.2.eraseDups
+  let s3 := areaStep p c s s2.2.eraseDups
+  (s1.1 ++ s2.1 ++ s3.1).eraseDups.map (base s)
 
 /-- 7.4, kind 1: skip the adjacent square, then an ordinary slide. -/
 def genSkipSlide (d : Dir) : List Move := slideOver p c s (ray c s d 2)
@@ -257,9 +264,15 @@ def writtenForms (o : Options) (p : Position) (m : Move) : List Move :=
     else if eligible p m caps && !passivelyBurned o p m caps then [m, { m with promo := true }]
     else [m]
 
-/-- All legal moves of the side to move, ignoring whether the game is
-already over (see `Game.lean`). -/
+/-- Section 9 (v1.6): a position in which a side has no royal piece is a
+finished game and has no legal moves. -/
+def bothHaveRoyals (p : Position) : Bool :=
+  p.royals .sente > 0 && p.royals .gote > 0
+
+/-- All legal moves of the side to move: none if a side has no royal (9);
+repetition (9.4) needs the history and is handled in `Game.lean`. -/
 def legalMoves (o : Options) (p : Position) : List Move :=
+  if !bothHaveRoyals p then [] else
   allSquares.flatMap fun s =>
     if p.isColor s p.stm && !frozen o p s then (baseMoves o p s).flatMap (writtenForms o p) else []
 

@@ -13,7 +13,7 @@ def N : Nat := 16
 
 inductive Color where
   | sente | gote
-  deriving DecidableEq, Repr, Inhabited, BEq
+  deriving DecidableEq, Repr, Inhabited
 
 def Color.opp : Color → Color
   | .sente => .gote
@@ -23,13 +23,13 @@ def Color.opp : Color → Color
 
 inductive JumpCapture where
   | any | lowerOnly
-  deriving DecidableEq, Repr, Inhabited, BEq
+  deriving DecidableEq, Repr, Inhabited
 
 /-- The two switchable rules (section 1). -/
 structure Options where
   jump : JumpCapture := .any
   freeze : Bool := true
-  deriving DecidableEq, Repr, Inhabited, BEq
+  deriving DecidableEq, Repr, Inhabited
 
 abbrev Sq := Nat
 
@@ -65,7 +65,7 @@ left, `v` > 0 is forward. -/
 structure Dir where
   u : Int
   v : Int
-  deriving DecidableEq, Repr, BEq
+  deriving DecidableEq, Repr
 
 namespace Dir
 def F : Dir := ⟨0, 1⟩

@@ -32,9 +32,8 @@ structure Game where
 def Game.current (g : Game) : Position := g.after.getLast?.getD g.start
 def Game.history (g : Game) : List Position := g.start :: g.after
 
-/-- Set-up positions where a side has no royal piece: section 9 does not
-say (FINDINGS.md F-END-2); read as 9.2 with the side not to move as the
-mover. -/
+/-- Section 9 (v1.6): a position in which a side has no royal piece is
+finished; the side with a royal has won, a draw if neither has one. -/
 def staticResult (p : Position) : Option (Result × String) :=
   match outcomeAfter p p.stm.opp with
   | some r => some (r, "noroyal")

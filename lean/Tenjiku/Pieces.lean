@@ -26,7 +26,7 @@ inductive Movement where
   | tSkipSlide (d : Dir) -- 7.4, kind 1
   | tArea                -- 7.4, kind 2
   | tIgui                -- 7.4, kind 3
-  deriving Repr, BEq
+  deriving DecidableEq, Repr
 
 structure Profile where
   name : String
@@ -138,7 +138,7 @@ def kindOfCode (code : String) : Option Nat := kindList.findIdx? (·.code == cod
 structure Piece where
   color : Color
   kind : Nat
-  deriving DecidableEq, Repr, BEq, Inhabited
+  deriving DecidableEq, Repr, Inhabited
 
 def Piece.def (p : Piece) : KindDef := kindDef p.kind
 def Piece.prof (p : Piece) : Profile := p.def.profile

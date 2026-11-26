@@ -4,3 +4,4 @@ import Tenjiku.Position
 import Tenjiku.Moves
 import Tenjiku.Turn
 import Tenjiku.Game
+import Tenjiku.Symmetry

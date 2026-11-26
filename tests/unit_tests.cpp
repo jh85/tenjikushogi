@@ -193,6 +193,17 @@ void testNotation() {
   CHECK(!parseSfen(kEmpty + "/16 b - 1", p));     // too many ranks
   CHECK(!parseSfen(kEmpty + " x - 1", p));
   CHECK(!parseSfen(kEmpty + " b - 0", p));
+  // v1.6 additions to the rejection list.
+  CHECK(!parseSfen("0KI15" + rest, p));           // count 0
+  CHECK(!parseSfen("08KI7" + rest, p));           // leading zero
+  CHECK(!parseSfen("016" + rest, p));
+  CHECK(!parseSfen("88" + rest, p));              // one token, 88
+  CHECK(!parseSfen(kEmpty + " B - 1", p));
+  CHECK(!parseSfen(kEmpty + " b - -1", p));
+  CHECK(!parseSfen(kEmpty + " b - +1", p));
+  CHECK(!parseSfen(kEmpty + " b - x", p));
+  CHECK(!parseSfen(kEmpty + " b - 1 7", p));      // five fields
+  CHECK(!parseSfen(kEmpty + " b 1", p));          // only from the right: "1" is the order
   CHECK(parseSfen(kEmpty, p) && p.sideToMove == Sente && p.moveNumber == 1 && p.orderLen == 0);
   CHECK(parseSfen(kEmpty + " w", p) && p.sideToMove == Gote);
   // Dead pieces are accepted (section 8).
@@ -1102,6 +1113,52 @@ void testMate() {
 
 }  // namespace
 
+// Regression positions of the stage 5 findings (lean/results/special.txt),
+// each with the behaviour RULES.md v1.6 prescribes.
+void testFindingsV16() {
+  OptionScope o(JumpCapture::Any, true);
+  // F2 (5 step 6): two adjacent enemy fire demons unfrozen by one move burn
+  // each other.
+  Position p = fromSfen("8ki7/16/16/16/16/16/16/6+CHfiFI+ch6/16/16/16/16/16/16/16/7KI8 b 7h,10h 1");
+  Position q = after(p, "10h7h");
+  CHECK(at(q, "8h") == "." && at(q, "9h") == "." && at(q, "7h") == "+CH" && orderOf(q) == "7h");
+  // F1 (7.3): a fire demon that moves next to a frozen enemy fire demon
+  // survives and burns it.
+  p = fromSfen("8ki7/16/16/16/16/16/16/6+CHfi8/16/8FI7/16/16/16/16/16/7KI8 b 10h 1");
+  q = after(p, "8j8i");
+  CHECK(at(q, "8i") == "FI" && at(q, "9h") == "." && at(q, "10h") == "+CH");
+  // F3 (7.4): in a chain of three the newcomer next to an inactive enemy
+  // tetrarch is active; it freezes the Gote pawn.
+  p = fromSfen("8ki7/16/16/16/16/16/16/6+CH+ch+CHpa6/16/16/16/16/16/16/16/7KI8 w 10h,9h,8h 1");
+  CHECK(movesFrom(p, "9h").empty() && movesFrom(p, "7h").empty() && !movesFrom(p, "8a").empty());
+  p = fromSfen("8ki7/16/16/16/16/16/16/6+CH+ch+CH7/16/16/16/16/16/16/16/7KI8 b 10h,9h,8h 1");
+  CHECK(!movesFrom(p, "10h").empty() && !movesFrom(p, "8h").empty());
+  // F4 (5 step 2): a game-ending capture by a tetrarch updates the order.
+  p = fromSfen("8ki7/16/8+CH7/16/16/16/16/16/16/16/16/16/16/16/16/7KI8 b 8c 1");
+  Game g(p);
+  Move m;
+  CHECK(parseUsi("8c8a", m) && g.play(m));
+  CHECK(ended(g, Outcome::SenteWins, EndReason::RoyalCaptured) && toSfen(g.current()) == "8+CH7/16/16/16/16/16/16/16/16/16/16/16/16/16/16/7KI8 w 8a 2");
+  // F5 (9): a set-up position without a royal is finished: no legal moves,
+  // the side with a royal has won, a draw if neither has one.
+  for (const char* side : {" b - 1", " w - 1"}) {
+    p = fromSfen(std::string("16/16/16/16/16/16/16/16/16/16/16/16/16/16/16/7KI8") + side);
+    CHECK(Game(p).legalMoves().empty() && Game(p).status().outcome == Outcome::SenteWins && perft(p, 1) == 0);
+  }
+  p = fromSfen("16/16/16/16/16/16/16/16/16/16/16/16/16/16/16/16 b - 1");
+  CHECK(Game(p).legalMoves().empty() && Game(p).status().outcome == Outcome::Draw && perft(p, 2) == 0);
+  // F6, F7 (11.1): the order lists exactly the tetrarchs; "-" with
+  // tetrarchs is rejected, written or by omission.
+  const std::string b2 = "8ki7/16/16/16/16/16/16/6+CHfiFI+ch6/16/16/16/16/16/16/16/7KI8";
+  CHECK(!parseSfen(b2 + " b 7h,10h,3c 1", p) && !parseSfen(b2 + " b - 1", p) && !parseSfen(b2, p) &&
+        !parseSfen(b2 + " b", p) && parseSfen(b2 + " b 10h,7h", p));
+  {
+    OptionScope off(JumpCapture::Any, false);
+    CHECK(parseSfen(b2, p) && parseSfen(b2 + " b 7h,10h 1", p) && p.orderLen == 0 &&
+          !parseSfen(b2 + " b 7h,10h,3c 1", p));
+  }
+}
+
 int main() {
   testNotation();
   testStartPosition();
@@ -1123,6 +1180,7 @@ int main() {
   testCheck();
   testRandomGames();
   testMate();
+  testFindingsV16();
   std::printf("%d checks, %d failures\n", checks, failures);
   return failures ? 1 : 0;
 }

@@ -139,6 +139,9 @@ bool parseSfen(const std::string& sfen, Position& out, std::string* error) {
       continue;
     }
     if (std::isdigit(static_cast<unsigned char>(c))) {
+      // A run of digits is one token (11.1): 1-16, no leading zero.
+      if (c == '0' && i + 1 < b.size() && std::isdigit(static_cast<unsigned char>(b[i + 1])))
+        return fail(error, "empty-square count with a leading zero");
       int n = 0;
       while (i < b.size() && std::isdigit(static_cast<unsigned char>(b[i]))) {
         n = n * 10 + (b[i++] - '0');

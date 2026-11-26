@@ -1,0 +1,48 @@
+# v1.6 SFEN probe: cases (name|sfen), then both programs' answers after the update.
+# Before the update (v1.4 builds): both accepted leading-zero counts (08, 016)
+# and the move number 01; the Lean model also accepted move numbers 0, -1, +1, abc
+# and five fields, and gave perft 1 = 5 for noroyal2. All else as below.
+
+ok-base|8ki7/16/16/16/16/16/16/16/16/16/16/16/16/16/16/7KI8 b - 1
+zero-count|0ki15/16/16/16/16/16/16/16/16/16/16/16/16/16/16/7KI8 b - 1
+leading-zero|08ki7/16/16/16/16/16/16/16/16/16/16/16/16/16/16/7KI8 b - 1
+leading-zero16|8ki7/016/16/16/16/16/16/16/16/16/16/16/16/16/16/7KI8 b - 1
+adjacent-nums|8ki7/88/16/16/16/16/16/16/16/16/16/16/16/16/16/7KI8 b - 1
+15-ranks|8ki7/16/16/16/16/16/16/16/16/16/16/16/16/16/7KI8 b - 1
+17-ranks|8ki7/16/16/16/16/16/16/16/16/16/16/16/16/16/16/16/7KI8 b - 1
+side-x|8ki7/16/16/16/16/16/16/16/16/16/16/16/16/16/16/7KI8 x - 1
+side-B|8ki7/16/16/16/16/16/16/16/16/16/16/16/16/16/16/7KI8 B - 1
+mvnum-0|8ki7/16/16/16/16/16/16/16/16/16/16/16/16/16/16/7KI8 b - 0
+mvnum-neg|8ki7/16/16/16/16/16/16/16/16/16/16/16/16/16/16/7KI8 b - -1
+mvnum-abc|8ki7/16/16/16/16/16/16/16/16/16/16/16/16/16/16/7KI8 b - abc
+mvnum-01|8ki7/16/16/16/16/16/16/16/16/16/16/16/16/16/16/7KI8 b - 01
+mvnum-plus|8ki7/16/16/16/16/16/16/16/16/16/16/16/16/16/16/7KI8 b - +1
+five-fields|8ki7/16/16/16/16/16/16/16/16/16/16/16/16/16/16/7KI8 b - 1 7
+board-only|8ki7/16/16/16/16/16/16/16/16/16/16/16/16/16/16/7KI8
+board-side|8ki7/16/16/16/16/16/16/16/16/16/16/16/16/16/16/7KI8 w
+board-side-num|8ki7/16/16/16/16/16/16/16/16/16/16/16/16/16/16/7KI8 b 1
+no-royal|16/16/16/16/16/16/16/16/16/16/16/16/16/16/16/7KI8 w - 1
+no-royal-both|16/16/16/16/16/16/16/16/16/16/16/16/16/16/16/16 b - 1
+dead-pawn|PA15/16/16/16/16/16/16/16/8ki7/16/16/16/16/16/16/7KI8 w - 1
+
+ok-base          ref: sfen 8ki7/16/16/16/16/16/16/16/16/16/16/16/16/16/1 | lean: ok
+zero-count       ref: error bad sfen: bad empty-square count             | lean: error bad count 0
+leading-zero     ref: error bad sfen: empty-square count with a leading  | lean: error count with a leading zero
+leading-zero16   ref: error bad sfen: empty-square count with a leading  | lean: error count with a leading zero
+adjacent-nums    ref: error bad sfen: bad empty-square count             | lean: error bad count 88
+15-ranks         ref: error bad sfen: board must have 16 ranks           | lean: error wrong number of ranks
+17-ranks         ref: error bad sfen: too many ranks                     | lean: error wrong number of ranks
+side-x           ref: error bad sfen: side to move must be 'b' or 'w'    | lean: error bad side x
+side-B           ref: error bad sfen: side to move must be 'b' or 'w'    | lean: error bad side B
+mvnum-0          ref: error bad sfen: bad move number                    | lean: error bad move number 0
+mvnum-neg        ref: error bad sfen: bad move number                    | lean: error bad move number -1
+mvnum-abc        ref: error bad sfen: bad move number                    | lean: error bad move number abc
+mvnum-01         ref: sfen 8ki7/16/16/16/16/16/16/16/16/16/16/16/16/16/1 | lean: ok
+mvnum-plus       ref: error bad sfen: bad move number                    | lean: error bad move number +1
+five-fields      ref: error bad sfen: expected 1-4 space-separated field | lean: error more than four fields
+board-only       ref: sfen 8ki7/16/16/16/16/16/16/16/16/16/16/16/16/16/1 | lean: ok
+board-side       ref: sfen 8ki7/16/16/16/16/16/16/16/16/16/16/16/16/16/1 | lean: ok
+board-side-num   ref: error bad sfen: bad square '1' in tetrarch order   | lean: error bad square 1
+no-royal         ref: sfen 16/16/16/16/16/16/16/16/16/16/16/16/16/16/16/ | lean: ok
+no-royal-both    ref: sfen 16/16/16/16/16/16/16/16/16/16/16/16/16/16/16/ | lean: ok
+dead-pawn        ref: sfen PA15/16/16/16/16/16/16/16/8ki7/16/16/16/16/16 | lean: ok

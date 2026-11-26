@@ -1,9 +1,17 @@
 name = "tenjiku"
 version = "0.1.0"
-defaultTargets = ["tenjiku-lean"]
+defaultTargets = ["tenjiku-lean", "Tests", "Proofs"]
 
 [[lean_lib]]
 name = "Tenjiku"
+
+[[lean_lib]]
+name = "Tests"
+globs = ["Tests.+"]
+
+[[lean_lib]]
+name = "Proofs"
+globs = ["Proofs.+"]
 
 [[lean_exe]]
 name = "tenjiku-lean"

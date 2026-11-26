@@ -4,11 +4,11 @@ Turn resolution (RULES.md section 5, with 7.3, 7.4 and 9.1, 9.2).
 `playMove` applies a written move to a position and returns the new
 position and, if the move ended the game, its result.
 
-Readings chosen where the text leaves a choice (see FINDINGS.md):
-  * step 6 burns simultaneously across all fire demons (F-BURN-1);
-  * when a capture ends the game in step 2, the seniority order still drops
-    captured tetrarchs and moves the moving one (F-ORDER-1), so that the
-    final position is a valid position.
+Two points that v1.4 left open and v1.6 settles (FINDINGS.md F2, F4):
+  * step 6 burns simultaneously across all fire demons;
+  * when a capture ends the game in step 2, the seniority order is still
+    brought up to date as in step 5 (captured tetrarchs dropped, the moving
+    one to the end), so that the final position is a valid position.
 -/
 import Tenjiku.Moves
 
@@ -16,7 +16,7 @@ namespace Tenjiku
 
 inductive Result where
   | senteWins | goteWins | draw
-  deriving DecidableEq, Repr, BEq, Inhabited
+  deriving DecidableEq, Repr, Inhabited
 
 def Result.win (c : Color) : Result := if c == .sente then .senteWins else .goteWins
 

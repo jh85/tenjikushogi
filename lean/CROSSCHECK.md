@@ -1,8 +1,26 @@
 # Cross-check: Lean model against ./tenjiku (stage 5, step 2)
 
+**Rerun under RULES.md v1.6 (2026-11-26).** After both programs were
+updated to v1.6 (FINDINGS.md, "Behaviour changed by v1.6"), everything below
+was rerun (`rerun_v16.sh`, `results/rerun_v16.txt`). The Lean binary used
+was the final one, including the refactors made for the proofs.
+
+| Check | Result |
+|---|---|
+| C++ `make test` (unit, selfcheck, gamecheck, mate_test) | 0 failures (`results/cpp_tests_v16.txt`) |
+| `tests/az_encode_test` | 0 failures |
+| `tests/az_test.py` | not run: it trains on the GPU and uses `tenjiku-az`, which the running AlphaZero job owns |
+| `tests/mutation_check.py` (59 mutants, 2 of them new for v1.6) | 59/59 caught |
+| Lean regression tests (`Tests/Regression.lean`) | all pass |
+| Cross-check, all 7,652 positions, 4 option combinations | 0 differences |
+| Perft depth 4, 4 option combinations | equal to section 12 |
+| Symmetry test, theorem (g) (`results/symcheck.txt`) | 0 failures |
+
+
 The Lean model (`lean/Tenjiku/`, run as `.lake/build/bin/tenjiku-lean`) was
 written from RULES.md alone. Here it is compared with the C++ reference
-engine as a third implementation; the C++ second generator was the second.
+engine. The Lean model is the third implementation; the C++ engine's
+independent slow generator was the second.
 Every run used cores 30–31 at nice 19, next to the AlphaZero run.
 
 **Disagreements found: none.** None of the runs below differed in any move,
