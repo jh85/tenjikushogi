@@ -7,7 +7,7 @@
 //   selfplay --games N --out DIR [--seed K] [--sims S] [--batch B]
 //            [--temp-plies T] [--root-policy-temp X] [--alpha A]
 //            [--full-prob F --fast-sims N] [--mate-nodes N] [--ply-cap N]
-//            [--eval uniform|pipe] [--port P]
+//            [--eval uniform|pipe] [--port P] [--noise 0|1] [--record 0|1]
 //            -> "game <i>: <plies> plies, <reason>, result <r>" per game
 //   position startpos | position sfen <4 fields> [moves <usi>...]  -> "ok"
 //   seed <n>                                  reseed the match RNG -> "ok"
@@ -109,6 +109,8 @@ int run(int argc, char** argv) {
         else if (k == "--fast-sims") cfg.fastSims = std::stoi(v);
         else if (k == "--mate-nodes") cfg.mcts.rootMateNodes = std::stoull(v);
         else if (k == "--ply-cap") cfg.mcts.maxPlyCap = std::stoi(v);
+        else if (k == "--noise") cfg.mcts.rootNoise = v != "0";
+        else if (k == "--record") cfg.recordSamples = v != "0";
         else fatal("unknown selfplay option " + k);
       }
       if (cfg.tempPlies < -1) fatal("--temp-plies must be -1 or nonnegative");

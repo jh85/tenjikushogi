@@ -39,6 +39,7 @@ struct SelfplayConfig {
   float fullSearchProb = 1.f;
   int fastSims = 32;
   uint64_t seed = 1;
+  bool recordSamples = true;  // false for evaluation games
   MctsConfig mcts;
 };
 

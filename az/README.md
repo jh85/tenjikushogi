@@ -16,6 +16,7 @@ The layout follows daishogi's `src/az` and `az/`:
 | `az/run_loop.py` | self-play / train iterations |
 | `az/run_status.py` | per-iteration game statistics of a run |
 | `az/small_runs.sh` | the small pre-run under both `jump_capture` settings |
+| `az/long_runs.sh` | the long runs; progress in `az/progress_<jump_capture>.md` |
 
 Build with `make tenjiku-az`. `make aztest` runs `tests/az_encode_test`
 (C++) and `tests/az_test.py`, which needs the project venv (`.venv`, with

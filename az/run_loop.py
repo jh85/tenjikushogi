@@ -8,7 +8,13 @@ trainer. Each iteration:
   1. the workers play --games games against the current checkpoint;
   2. the trainer trains --train-steps steps on the newest --max-positions
      positions and publishes current.pt (the server reloads it);
-  3. the checkpoint is archived as ckpt/iter_NNNN.pt.
+  3. the checkpoint is archived as ckpt/iter_NNNN.pt;
+  4. every --eval-every games (and before the first iteration), the
+     latest net plays --eval-games games against itself without noise:
+     full searches only, moves sampled from the visit counts for the first
+     --eval-temp-plies plies and the most visited move after that, no
+     training records. A row with the evaluation and the self-play figures
+     of the same period is appended to --progress (a Markdown table).
 
 The rule options (--jump-capture, --tetrarch-freeze) are passed to every
 worker, to the server and to the trainer; the checkpoint records them, the
@@ -79,6 +85,64 @@ def run_games(engine, port, workers, jobs, out_dir, options):
     return results
 
 
+def stats(recs):
+    n = len(recs)
+    if not n:
+        return None
+    plies = sorted(r["plies"] for r in recs)
+    return dict(n=n, mean=sum(plies) / n, median=plies[n // 2] if n % 2 else (plies[n // 2 - 1] + plies[n // 2]) / 2,
+                short=sum(p <= 20 for p in plies) / n, sente=sum(r["result"] == 1 for r in recs) / n,
+                draws=sum(r["result"] == 0 for r in recs) / n)
+
+
+def fmt_stats(s):
+    if s is None:
+        return "-"
+    return (f"{s['n']} games, mean {s['mean']:.1f}, median {s['median']:g}, <=20 {100 * s['short']:.1f}%, "
+            f"Sente {100 * s['sente']:.1f}%, draws {100 * s['draws']:.1f}%")
+
+
+def period_records(games_dir, it_from, it_to):
+    recs = []
+    for it in range(it_from, it_to):
+        for f in (games_dir / f"iter_{it:04d}").rglob("game_*.json"):
+            r = json.loads(f.read_text())
+            recs.append(dict(plies=r["plies"], result=r["result"], reason=r["reason"]))
+    return recs
+
+
+def append_progress(path, a, rules, games_done, sp, ev, train_line, elapsed):
+    if not path.exists():
+        path.write_text(
+            f"# Training progress: jump_capture = {rules['jump_capture']}, "
+            f"tetrarch_freeze = {rules['tetrarch_freeze']}\n\n"
+            f"Written by `az/run_loop.py` (run `{Path(a.run_dir).name}`, {a.channels} x {a.blocks} net).\n\n"
+            f"* **Games**: self-play games played when the row was written; the net\n"
+            f"  evaluated has been trained on all of them.\n"
+            f"* **Self-play** (SP): the {a.eval_every:,} self-play games since the previous row\n"
+            f"  (root temperature {a.root_policy_temp}, Dirichlet noise, {a.sims} / {a.fast_sims} simulations,\n"
+            f"  moves sampled throughout).\n"
+            f"* **Evaluation** (EV): {a.eval_games} games of the net against itself, no noise,\n"
+            f"  {a.eval_sims} simulations on every move, moves sampled from the visit\n"
+            f"  counts for the first {a.eval_temp_plies} plies and the most visited move after that.\n"
+            f"* Length in plies; <=20: share of games that ended within 20 plies;\n"
+            f"  ply cap {a.ply_cap} (a draw).\n\n"
+            "| Games | SP n | SP mean | SP median | SP <=20 | SP Sente | SP draws "
+            "| EV n | EV mean | EV median | EV <=20 | EV Sente | EV draws | Policy loss | Hours |\n"
+            "|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n")
+
+    def cols(s):
+        if s is None:
+            return ["-"] * 6
+        return [str(s["n"]), f"{s['mean']:.1f}", f"{s['median']:g}", f"{100 * s['short']:.1f}%",
+                f"{100 * s['sente']:.1f}%", f"{100 * s['draws']:.1f}%"]
+
+    m = re.search(r"\(p ([0-9.]+)", train_line)
+    row = [f"{games_done:,}"] + cols(stats(sp)) + cols(stats(ev)) + [m.group(1) if m else "-", f"{elapsed / 3600:.1f}"]
+    with open(path, "a") as f:
+        f.write("| " + " | ".join(row) + " |\n")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--run-dir", required=True)
@@ -89,7 +153,14 @@ def main():
     ap.add_argument("--channels", type=int, default=64, help="network size of a new run")
     ap.add_argument("--blocks", type=int, default=6)
     ap.add_argument("--iterations", type=int, default=10)
-    ap.add_argument("--games", type=int, default=128, help="games per iteration")
+    ap.add_argument("--games", type=int, default=125, help="games per iteration")
+    ap.add_argument("--until-games", type=int, default=0,
+                    help="stop when this many self-play games are done (overrides --iterations)")
+    ap.add_argument("--eval-every", type=int, default=5000, help="games between evaluations (0: none)")
+    ap.add_argument("--eval-games", type=int, default=200)
+    ap.add_argument("--eval-temp-plies", type=int, default=8)
+    ap.add_argument("--eval-sims", type=int, default=128)
+    ap.add_argument("--progress", default="", help="progress table (default az/progress_<jump_capture>.md)")
     ap.add_argument("--workers", type=int, default=32)
     ap.add_argument("--server-threads", type=int, default=24)
     ap.add_argument("--train-threads", type=int, default=16)
@@ -117,6 +188,9 @@ def main():
     ap.add_argument("--stop-file", default="")
     a = ap.parse_args()
 
+    if a.eval_every and a.eval_every % a.games:
+        ap.error("--eval-every must be a multiple of --games")
+    progress = Path(a.progress or ROOT / f"az/progress_{a.jump_capture}.md")
     run = Path(a.run_dir).resolve()
     games_dir, ckpt_dir = run / "games", run / "ckpt"
     games_dir.mkdir(parents=True, exist_ok=True)
@@ -166,12 +240,41 @@ def main():
         options = (f"--sims {a.sims} --batch {a.batch} --full-prob {a.full_prob} --fast-sims {a.fast_sims} "
                    f"--temp-plies {a.temp_plies} --root-policy-temp {a.root_policy_temp} --alpha {a.alpha} "
                    f"--mate-nodes {a.mate_nodes} --ply-cap {a.ply_cap}")
+        eval_options = (f"--sims {a.eval_sims} --batch {a.batch} --full-prob 1 --temp-plies {a.eval_temp_plies} "
+                        f"--root-policy-temp 1 --noise 0 --record 0 --mate-nodes {a.mate_nodes} "
+                        f"--ply-cap {a.ply_cap}")
         it0 = 0
         if a.resume:
             done = sorted(ckpt_dir.glob("iter_[0-9]*.pt"))
             it0 = int(done[-1].stem.split("_")[1]) + 1 if done else 0
-        say(f"[loop] {rules}, server :{port}, starting at iteration {it0}")
-        for it in range(it0, it0 + a.iterations):
+        last_it = it0 + a.iterations
+        if a.until_games:
+            last_it = -(-a.until_games // a.games)
+        say(f"[loop] {rules}, server :{port}, iterations {it0}..{last_it - 1}")
+        t_start = time.time()
+        clock = run / "elapsed_seconds"
+        base = float(clock.read_text()) if clock.exists() else 0.0
+
+        def elapsed():
+            return base + time.time() - t_start
+
+        def evaluate(games_done, train_line):
+            out = run / "eval" / f"games_{games_done:06d}"
+            if len(list(out.rglob("game_*.json"))) >= a.eval_games:
+                return
+            shutil.rmtree(out, ignore_errors=True)
+            t0 = time.time()
+            jobs = [(g, 7_000_000_007 + games_done * 1_000 + g) for g in range(a.eval_games)]
+            ev = [dict(plies=p, reason=r, result=x) for p, r, x in
+                  run_games(engine, port, a.workers, jobs, out, eval_options)]
+            first = (games_done - a.eval_every) // a.games
+            sp = [] if games_done == 0 else period_records(games_dir, max(first, 0), games_done // a.games)
+            append_progress(progress, a, rules, games_done, sp, ev, train_line, elapsed())
+            say(f"[loop] eval at {games_done} games: {fmt_stats(stats(ev))} ({time.time() - t0:.0f}s)")
+
+        if a.eval_every and it0 == 0:
+            evaluate(0, "")
+        for it in range(it0, last_it):
             if a.stop_file and Path(a.stop_file).exists():
                 say("[loop] stop file found")
                 break
@@ -205,6 +308,10 @@ def main():
             say(f"[loop] iter {it}: trained {steps} steps on {positions} new positions in {time.time() - t0:.0f}s; "
                 f"{last[-1] if last else ''}")
             shutil.copy(current, ckpt_dir / f"iter_{it:04d}.pt")
+            clock.write_text(f"{elapsed():.0f}\n")
+            games_done = (it + 1) * a.games
+            if a.eval_every and games_done % a.eval_every == 0:
+                evaluate(games_done, last[-1] if last else "")
         say("[loop] finished")
         return 0
     finally:

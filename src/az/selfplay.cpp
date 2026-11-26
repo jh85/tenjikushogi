@@ -109,7 +109,7 @@ GameRecord playGame(const std::string& initialSfen, const SelfplayConfig& cfg, E
       rec.result = flip ? 1 : -1;
       break;
     }
-    if (isFull) {
+    if (isFull && cfg.recordSamples) {
       Sample smp;
       smp.ply = plies;
       smp.stm = pos.sideToMove;
@@ -140,7 +140,8 @@ void writeGameRecord(const GameRecord& rec, const std::string& path) {
   f << " \"selfplay\": {\"sims\": " << c.sims << ", \"batch\": " << c.batchSize
     << ", \"temp_plies\": " << c.tempPlies << ", \"root_policy_temperature\": " << c.mcts.rootPolicyTemperature
     << ", \"full_search_prob\": " << c.fullSearchProb << ", \"fast_sims\": " << c.fastSims
-    << ", \"dirichlet_alpha\": " << c.mcts.dirichletAlpha << ", \"ply_cap\": " << c.mcts.maxPlyCap
+    << ", \"noise\": " << (c.mcts.rootNoise ? "true" : "false") << ", \"record_samples\": "
+    << (c.recordSamples ? "true" : "false") << ", \"dirichlet_alpha\": " << c.mcts.dirichletAlpha << ", \"ply_cap\": " << c.mcts.maxPlyCap
     << ", \"mate_nodes\": " << c.mcts.rootMateNodes << ", \"seed\": " << c.seed << "},\n";
   f << " \"stats\": {\"immediate_wins\": " << rec.immediateWins << ", \"root_mates\": " << rec.rootMates
     << ", \"mate_nodes\": " << rec.mateNodes << "},\n";
