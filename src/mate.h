@@ -4,25 +4,30 @@
 // daishogi (src/mate.{h,cpp}), itself a port of chushogi's; the check and
 // mate model is that of RULES.md section 10.
 //
-// Model. The side to move at the root is the attacker A, the other side the
-// defender D.
-//  * A node where A is to move (OR node) is proved if A has a legal move
-//    after which D has no royal piece. Otherwise A's candidate moves are the
-//    checking moves: those after which D is in check (section 10: D has
-//    exactly one royal piece and A would have a legal move after which it
-//    is gone, captured or burned). Without one the node is not a mate.
-//  * A node where D is to move (AND node) is proved if D is mated
-//    (section 10): every legal move of D leaves D in check or without a
-//    royal piece, which includes having no legal move at all. Otherwise
-//    D's candidate moves are the escapes: legal moves after which D has a
-//    royal piece and is not in check. An escape that takes A's last royal
-//    leads to a node where A has no move, so it refutes the mate; an
-//    escape that gives D a second royal (promoting the drunk elephant)
-//    leads to a node where A cannot give check, likewise.
+// Model (section 10, RULES.md v1.3: defined by game results). The side to
+// move at the root is the attacker A, the other side the defender D. A
+// move "wins at once" if afterwards the opponent has no royal piece and the
+// mover still has one (9.1, or 9.2 after burning); a move after which
+// neither side has a royal (the draw of 9.2) is not a win.
+//  * A node where A is to move (OR node) is proved if A has a move that
+//    wins at once. Otherwise A's candidate moves are the checking moves:
+//    those after which D is in check (A, if on move, would have a move that
+//    wins at once). Without one the node is not a mate.
+//  * A node where D is to move (AND node) is proved if D is mated: in check,
+//    and every legal move either loses at once or leaves D in check, which
+//    includes having no legal move at all. A move of D that ends the game
+//    at once as a win or a draw for D (A has no royal afterwards) is an
+//    escape that refutes the mate. The other escapes are the moves after
+//    which both sides have a royal and D is not in check.
+//
+// A player with two royal pieces is in check only if one move would remove
+// both (a burn of both, a lion-type double capture, or a capture and a
+// burn).
 //
 // A proved root therefore means: A can give check on every move and mate D
-// within the ply limit. Checks and escapes are the exact section 10
-// predicates; CheckTest decides them without trying every reply.
+// within the ply limit, a forced win under 9.1-9.3 (repetition aside).
+// Checks and escapes are the exact section 10 predicates; the fast check
+// test decides them without trying every reply.
 //
 // Not modelled: repetition (section 9.4) and the game history before the
 // root. A line that returns to a position on the current route is not a
@@ -51,10 +56,11 @@ inline int mateHorizon(int maxPly) { return maxPly % 2 ? maxPly : maxPly + 1; }
 // exact: they agree with the definitions applied literally (movegen.h,
 // inCheck).
 //
-// Can the side to move of `pos` play a legal move after which the other
-// side has no royal piece?
-bool canRemoveAllRoyals(const Position& pos);
-// Is player c in check in `pos` (whoever is to move)?
+// Can the side to move of `pos` play a legal move that wins at once: the
+// other side has no royal piece afterwards and the mover still has one?
+bool canWinAtOnce(const Position& pos);
+// Is player c in check in `pos` (whoever is to move)? False if c has no
+// royal piece (the game is already over).
 bool fastInCheck(const Position& pos, Color c);
 // Is the side to move mated (section 10)?
 bool isMated(const Position& pos);
@@ -65,6 +71,10 @@ struct MateAnswer {
   uint64_t nodes = 0;
   int matePly = 0;       // pv length
   int proofDepth = 0;    // deepest ply the search reached
+  // kUnknown only: true if the node limit stopped the search; false if the
+  // search finished and found no mate within the ply limit (or the game
+  // was already over at the root).
+  bool nodeLimitReached = false;
 };
 
 class MateSolver {

@@ -1,6 +1,6 @@
 # Tenjiku Dai Shogi (天竺大将棋) — Adopted Rules
 
-Version 1.2, 2026-11-25. This is the normative rule specification for the C++
+Version 1.3, 2026-11-25. This is the normative rule specification for the C++
 implementation. Tenjiku dai shogi has no official rules; the historical
 sources are terse and modern descriptions disagree. This document fixes one
 rule set. Appendix A records each disputed point, the choice made and why.
@@ -445,13 +445,19 @@ engine setting, not a rule.
 ## 10. Check and mate (definitions for the mate solver)
 
 These terms do not restrict legal moves. They are used by rule 9.4 and by
-the mate solver.
+the mate solver. Both are defined by game results, so that a reported mate
+is always a forced win.
 
-* A player is **in check** if they have exactly one royal piece and the
-  opponent, if it were the opponent's turn, would have a legal move after
-  which that royal piece is gone (captured or burned).
-* A player is **mated** if it is their turn, they are in check, and after
-  every legal move they are still in check or have no royal piece.
+* A player is **in check** if the opponent, if it were the opponent's turn,
+  would have a legal move that **wins the game immediately** under rule 9.1
+  or 9.2. A move after which neither side has a royal piece (the draw of
+  rule 9.2) is not a win and does not give check.
+* A player is **mated** if it is their turn, they are in check, and every
+  legal move either loses the game immediately or leaves them in check.
+  A move that ends the game at once as a win or as a draw is an escape.
+
+A player with two royal pieces is in check only when a single move would
+remove both, which is possible only by burning.
 
 Because jumping generals ignore lower-ranked pieces, interposing a piece of
 lower rank does not answer a check by a general.

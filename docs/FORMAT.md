@@ -93,6 +93,6 @@ reads one command per line:
 | `perft <depth>` | `perft <nodes>` |
 | `seed <n>` | `ok`; seeds `go random` |
 | `go random` | `bestmove <move>` or `bestmove none` |
-| `mate <ply> <nodes>` | `mate mate <pv...>`, `mate nomate` or `mate unknown` (the side to move attacks) |
+| `mate <ply> <nodes>` | `mate mate <pv...>`, `mate nomate` or `mate unknown nodes\|ply\|over` (the side to move attacks; `nodes`: the node limit was reached; `ply`: the search finished and found no mate within the ply limit; `over`: a side has no royal) |
 | `display` | diagram |
 | `quit` | — |

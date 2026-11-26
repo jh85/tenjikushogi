@@ -22,9 +22,10 @@ bool isLegal(const Position& pos, const Move& m);
 void generatePieceMoves(const Position& pos, int s, const SquareSet& frozen, int theirRoyals,
                         std::vector<Move>& out);
 
-// Section 10: player c has exactly one royal piece and the opponent, if it
-// were the opponent's turn, would have a legal move after which that royal
-// is gone (captured or burned). Whose turn it is in `pos` does not matter.
+// Section 10 (v1.3): the opponent, if it were the opponent's turn, would
+// have a legal move that wins at once (9.1 or 9.2): afterwards c has no
+// royal piece and the opponent still has one. Whose turn it is in `pos`
+// does not matter. False if c has no royal piece (the game is over).
 bool inCheck(const Position& pos, Color c);
 
 // Number of leaf nodes at the given depth (no repetition handling).

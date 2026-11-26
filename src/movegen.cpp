@@ -273,13 +273,13 @@ bool isLegal(const Position& pos, const Move& m) {
 }
 
 bool inCheck(const Position& pos, Color c) {
-  if (pos.royals(c) != 1) return false;
+  if (pos.royals(c) == 0 || pos.royals(~c) == 0) return false;
   Position q = pos;
   q.sideToMove = ~c;
   for (const Move& m : generateLegal(q)) {
     Position r = q;
     r.apply(m);
-    if (r.royals(c) == 0) return true;
+    if (r.royals(c) == 0 && r.royals(~c) > 0) return true;
   }
   return false;
 }

@@ -215,6 +215,13 @@ const char* mateResultName(MateResult r) {
   return r == MateResult::kMate ? "mate" : r == MateResult::kNoMate ? "nomate" : "unknown";
 }
 
+// Why a result is kUnknown: "nodes" (node limit), "ply" (the search
+// finished: no mate within the ply limit) or "over" (a side has no royal).
+const char* unknownReason(const Position& pos, const MateAnswer& ans) {
+  if (pos.royals(Sente) == 0 || pos.royals(Gote) == 0) return "over";
+  return ans.nodeLimitReached ? "nodes" : "ply";
+}
+
 // Mate search (stage 3): the side to move attacks.
 int cmdMate(const std::vector<std::string>& args) {
   int maxPly = 41;
@@ -241,6 +248,12 @@ int cmdMate(const std::vector<std::string>& args) {
   const double sec = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
   std::cout << mateResultName(ans.result);
   if (ans.result == MateResult::kMate) std::cout << " in " << ans.matePly << " plies: " << joinMoves(ans.pv);
+  if (ans.result == MateResult::kUnknown) {
+    const std::string why = unknownReason(pos, ans);
+    std::cout << (why == "nodes"  ? " (node limit reached)"
+                  : why == "ply" ? " (no mate within the ply limit; a longer one is not excluded)"
+                                 : " (the game is over)");
+  }
   std::cout << "\n(" << ans.nodes << " nodes, " << sec << " s, ply limit " << maxPly << ", "
             << (pndn ? "pn/dn" : "bns") << ", " << optionsSummary() << ")\n";
   return 0;
@@ -278,7 +291,8 @@ bool buildGame(const Position& start, const std::vector<std::string>& moves, Gam
 //   perft <d>    -> "perft <nodes>"
 //   seed <n>     -> "ok"; seeds "go random"
 //   go random    -> "bestmove <move>" or "bestmove none"
-//   mate <ply> <nodes> -> "mate mate|nomate|unknown [pv...]" (side to move attacks)
+//   mate <ply> <nodes> -> "mate mate <pv...>", "mate nomate" or
+//                         "mate unknown nodes|ply|over" (side to move attacks)
 //   display      -> diagram
 //   quit
 int cmdBatch() {
@@ -350,6 +364,7 @@ int cmdBatch() {
       solver.setMaxPly(std::atoi(tok[1].c_str()));
       const MateAnswer ans = solver.solve(game.current(), std::strtoull(tok[2].c_str(), nullptr, 10));
       std::cout << "mate " << mateResultName(ans.result) << (ans.pv.empty() ? "" : " ") << joinMoves(ans.pv)
+                << (ans.result == MateResult::kUnknown ? std::string(" ") + unknownReason(game.current(), ans) : "")
                 << std::endl;
     } else if (cmd == "display") {
       std::cout << diagram(game.current()) << std::flush;

@@ -76,16 +76,20 @@ const Reach& reach() {
   return r;
 }
 
-// A royal piece disappears only by capture in step 2 (on m.to or m.mid) or
-// by active burn in step 6 (passive burn removes only the mover, which is
-// not D's). A fire demon of A next to a royal after the move is either
-// the mover (or a promoted mover) ending there, or one that already stands
-// next to the royal. So, when no fire demon of A stands next to a royal of
-// D, only captures of a royal and fire demon moves ending next to one can
-// remove a royal: only the pieces that can reach a royal, or (fire demons
-// and pieces promoting to one) a square next to a royal, are generated,
-// and of their moves those are tried. Otherwise every move is tried.
-bool canRemoveAllRoyals(const Position& pos) {
+// A royal piece of D disappears only by capture in step 2 (on m.to or
+// m.mid) or by active burn in step 6 (passive burn removes only the mover,
+// which is not D's). A fire demon of A next to a royal after the move is
+// either the mover (or a promoted mover) ending there, or one that already
+// stands next to the royal. So, when no fire demon of A stands next to a
+// royal of D, only captures of a royal and fire demon moves ending next to
+// one can remove a royal: only the pieces that can reach a royal, or (fire
+// demons and pieces promoting to one) a square next to a royal, are
+// generated, and of their moves those are tried. Otherwise every move is
+// tried. A move that removes all of D's royals removes at least one, so
+// with two royals this is still a superset. Each candidate is played; it
+// wins if D has no royal and A still has one afterwards (a step-2 capture of
+// the last royal skips burning; the draw of 9.2 is not a win).
+bool canWinAtOnce(const Position& pos) {
   const Color a = pos.sideToMove, d = ~a;
   int royals[kSquares];
   int nr = 0, ar = 0;
@@ -128,7 +132,7 @@ bool canRemoveAllRoyals(const Position& pos) {
     return p && colorOf(p) == d && info(p).royal;
   };
   auto hits = [&](const Move& m) { return (m.to != m.from && isRoyal(m.to)) || isRoyal(m.mid); };
-  if (nr == 1)
+  if (nr == 1)  // a step-2 capture of the last royal wins (9.1)
     for (const Move& m : moves)
       if (hits(m)) return true;
   for (const Move& m : moves) {
@@ -138,25 +142,25 @@ bool canRemoveAllRoyals(const Position& pos) {
     if (!candidate) continue;
     Position c = pos;
     c.apply(m);
-    if (c.royals(d) == 0) return true;
+    if (c.royals(d) == 0 && c.royals(a) > 0) return true;
   }
   return false;
 }
 
 bool fastInCheck(const Position& pos, Color c) {
-  if (pos.royals(c) != 1) return false;
-  if (pos.sideToMove != c) return canRemoveAllRoyals(pos);
+  if (pos.sideToMove != c) return canWinAtOnce(pos);
   Position q = pos;
   q.sideToMove = ~c;
-  return canRemoveAllRoyals(q);
+  return canWinAtOnce(q);
 }
 
 bool isMated(const Position& pos) {
-  const Color us = pos.sideToMove;
+  const Color us = pos.sideToMove, them = ~us;
   if (!fastInCheck(pos, us)) return false;
   for (const Move& m : generateLegal(pos)) {
     Position c = pos;
     c.apply(m);
+    if (c.royals(them) == 0) return false;  // ends the game as a win or a draw
     if (c.royals(us) > 0 && !fastInCheck(c, us)) return false;
   }
   return true;
@@ -281,9 +285,10 @@ constexpr uint64_t kGolden = 0x9E3779B97F4A7C15ull;
 constexpr uint8_t kPlyTaint = 1, kCycleTaint = 2;
 
 // Children of an OR node (A to move): checking moves. Returns true if A can
-// remove D's last royal at once.
+// win at once. A move that ends the game otherwise (A loses, or the draw of
+// 9.2) leaves a side without a royal, so it is not check.
 bool orChildren(const Position& pos, std::vector<Child>& out) {
-  if (canRemoveAllRoyals(pos)) return true;
+  if (canWinAtOnce(pos)) return true;
   const Color d = ~pos.sideToMove;
   for (const Move& m : generateLegal(pos)) {
     Position c = pos;
@@ -300,11 +305,11 @@ bool andChildren(const Position& pos, std::vector<Child>& out) {
   for (const Move& m : generateLegal(pos)) {
     Position c = pos;
     c.apply(m);
-    if (c.royals(d) == 0) continue;
-    if (c.royals(a) == 0) {  // D took A's last royal: refuted
+    if (c.royals(a) == 0) {  // D wins or draws at once: refuted
       out.push_back(Child{m, c.key(), bns::NoMateView(), true, 0});
       continue;
     }
+    if (c.royals(d) == 0) continue;  // D loses at once
     if (!fastInCheck(c, d)) out.push_back(Child{m, c.key(), {}, false, 0});
   }
   return out.empty();
@@ -445,11 +450,11 @@ bool MateSolver::pvValidates(const Position& root, const std::vector<Move>& pv) 
     if (pos.royals(d) == 0 || pos.royals(a) == 0) return false;  // the game is over
     if (!isLegal(pos, pv[i])) return false;
     pos.apply(pv[i]);
-    if (i % 2 == 0) {  // A's move: removes D's royals, or gives check
-      if (pos.royals(d) == 0) return i + 1 == pv.size();
+    if (i % 2 == 0) {  // A's move: wins at once, or gives check
+      if (pos.royals(d) == 0) return pos.royals(a) > 0 && i + 1 == pv.size();
       if (!fastInCheck(pos, d)) return false;
-    } else {  // D's move: an escape
-      if (pos.royals(d) == 0 || fastInCheck(pos, d)) return false;
+    } else {  // D's move: an escape that does not end the game
+      if (pos.royals(a) == 0 || pos.royals(d) == 0 || fastInCheck(pos, d)) return false;
     }
   }
   return pos.sideToMove == d && isMated(pos);
@@ -467,7 +472,7 @@ void MateSolver::extractPv(const Position& root, MateAnswer& out) {
       for (const Move& m : generateLegal(pos)) {
         Position c = pos;
         c.apply(m);
-        if (c.royals(d) == 0) {
+        if (c.royals(d) == 0 && c.royals(a) > 0) {
           chosen = m;
           found = true;
           break;
@@ -489,7 +494,7 @@ void MateSolver::extractPv(const Position& root, MateAnswer& out) {
       for (const Move& m : generateLegal(pos)) {
         Position c = pos;
         c.apply(m);
-        if (c.royals(d) == 0 || fastInCheck(c, d)) continue;
+        if (c.royals(a) == 0 || c.royals(d) == 0 || fastInCheck(c, d)) continue;
         TTEntry* e = probe(c.key(), ply + 1);
         if (e && e->abn == 0) {
           chosen = m;
@@ -527,7 +532,7 @@ void MateSolver::extractPvByResolve(const Position& root, MateAnswer& out, size_
       for (const Move& m : generateLegal(pos)) {
         Position c = pos;
         c.apply(m);
-        if (c.royals(d) == 0 || fastInCheck(c, d)) continue;
+        if (c.royals(a) == 0 || c.royals(d) == 0 || fastInCheck(c, d)) continue;
         if (std::count(seen.begin(), seen.end(), c.key())) continue;
         MateAnswer sub = solveInternal(c, budget);
         if (sub.result != MateResult::kMate) continue;
@@ -541,7 +546,7 @@ void MateSolver::extractPvByResolve(const Position& root, MateAnswer& out, size_
       for (const Move& m : generateLegal(pos)) {
         Position c = pos;
         c.apply(m);
-        if (c.royals(d) == 0) {
+        if (c.royals(d) == 0 && c.royals(a) > 0) {
           best = m;
           found = done = true;
           break;
@@ -628,6 +633,8 @@ MateAnswer MateSolver::solveRooted(const Position& root, size_t nodeLimit) {
     // A disproof that rests on cycles relative to the root's own route is
     // final; one that met the ply limit is not.
     out.result = MateResult::kNoMate;
+  } else if (rb != 0) {
+    out.nodeLimitReached = true;
   }
   return out;
 }

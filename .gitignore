@@ -4,6 +4,7 @@
 /tests/selfcheck
 /tests/gamecheck
 /tests/mate_test
+/tools/mate_survey
 __pycache__/
 
 # separate checkouts used as references (not part of this repository)

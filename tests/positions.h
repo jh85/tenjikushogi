@@ -88,7 +88,7 @@ inline Position sparse(Rng& rng) {
 }
 
 // A random mating net: the defender's king on or near an edge with a few
-// of its own pieces around it, two to four strong attacking pieces within
+// of its own pieces around it (sometimes a crown prince), two to four strong attacking pieces within
 // five squares, the attacker's king far away. The attacker is to move and
 // cannot take the king at once (the caller checks that if it matters).
 inline Position mateNet(Rng& rng) {
@@ -125,6 +125,9 @@ inline Position mateNet(Rng& rng) {
     const int s = near(rng.below(3) ? 1 : 3);
     p.board[s] = makePiece(k, d);
   }
+  // Sometimes a second royal (section 10: in check only if one move would
+  // remove both).
+  if (rng.below(4) == 0) p.board[near(2)] = makePiece(CrownPrince, d);
   const int na = 2 + static_cast<int>(rng.below(3));
   for (int i = 0; i < na; ++i) {
     const Kind k = attackers[rng.below(sizeof attackers / sizeof attackers[0])];
@@ -142,6 +145,58 @@ inline Position mateNet(Rng& rng) {
   if (options().tetrarchFreeze)
     for (int s : tetrarchs) p.order[p.orderLen++] = static_cast<uint8_t>(s);
   p.sideToMove = a;
+  return p;
+}
+
+// A random burning net (for tetrarch_freeze = on): each king stands next to
+// an enemy fire demon that the king's own tetrarch freezes, so that moving
+// or taking a tetrarch can burn one king or both (the draw of 9.2); a few
+// more pieces, sometimes a crown prince next to a king, in a 10x10 window.
+inline Position burnNet(Rng& rng) {
+  static const Kind extras[] = {Tetrarch, FireDemon, ChariotSoldier, Rook,        Lion,   Pawn,
+                                Gold,     PromBuffalo, ViceGeneral,  Bishop,      Silver, CrownPrince};
+  Position p;
+  p.board.fill(0);
+  const int x0 = static_cast<int>(rng.below(kFiles - 9)), y0 = static_cast<int>(rng.below(kRanks - 9));
+  auto inWindow = [&]() {
+    for (;;) {
+      const int s = makeSq(x0 + static_cast<int>(rng.below(10)), y0 + static_cast<int>(rng.below(10)));
+      if (!p.board[s]) return s;
+    }
+  };
+  auto nextTo = [&](int s) {  // a random empty neighbour, or -1
+    std::vector<int> e;
+    for (int dy = -1; dy <= 1; ++dy)
+      for (int dx = -1; dx <= 1; ++dx) {
+        const int x = sqX(s) + dx, y = sqY(s) + dy;
+        if ((dx || dy) && onBoard(x, y) && !p.board[makeSq(x, y)]) e.push_back(makeSq(x, y));
+      }
+    return e.empty() ? -1 : e[rng.below(e.size())];
+  };
+  for (Color c : {Sente, Gote}) {
+    const int k = inWindow();
+    p.board[k] = makePiece(King, c);
+    if (rng.below(3) == 0) {
+      const int cp = nextTo(k);
+      if (cp >= 0) p.board[cp] = makePiece(CrownPrince, c);
+    }
+    const int f = nextTo(k);
+    if (f < 0) continue;
+    p.board[f] = makePiece(FireDemon, ~c);
+    const int t = nextTo(f);
+    if (t >= 0) p.board[t] = makePiece(Tetrarch, c);
+  }
+  const int n = 1 + static_cast<int>(rng.below(4));
+  for (int i = 0; i < n; ++i)
+    p.board[inWindow()] = makePiece(extras[rng.below(sizeof extras / sizeof extras[0])], rng.below(2) ? Sente : Gote);
+  p.sideToMove = rng.below(2) ? Sente : Gote;
+  if (options().tetrarchFreeze) {
+    std::vector<int> t;
+    for (int s = 0; s < kSquares; ++s)
+      if (p.board[s] && info(p.board[s]).tetrarch) t.push_back(s);
+    for (size_t i = t.size(); i > 1; --i) std::swap(t[i - 1], t[rng.below(i)]);
+    for (int s : t) p.order[p.orderLen++] = static_cast<uint8_t>(s);
+  }
   return p;
 }
 

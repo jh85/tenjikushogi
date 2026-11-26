@@ -864,12 +864,29 @@ void testCheck() {
       CHECK(inCheck(p, Gote) && !inCheck(p, Sente));
       p.sideToMove = Gote;
       CHECK(inCheck(p, Gote));
-      // Two royals: never in check, even if one move removes both.
+      // Two royals (v1.3): in check only if one move removes both. The
+      // lion leap removes only the king.
       p.board[sq("1a")] = makePiece(CrownPrince, Gote);
       CHECK(!inCheck(p, Gote));
+      // A lion double capture of the king and the prince wins by 9.1 (step
+      // 2), so it gives check.
       p = make({{"8d", "LI"}, {"8c", "ki"}, {"8b", "+de"}, {"15p", "KI"}}, Sente, {}, false);
-      CHECK(!inCheck(p, Gote) && isLegal(p, Move{static_cast<int16_t>(sq("8d")), static_cast<int16_t>(sq("8c")),
-                                                   static_cast<int16_t>(sq("8b")), false}));
+      CHECK(inCheck(p, Gote) && isLegal(p, Move{static_cast<int16_t>(sq("8d")), static_cast<int16_t>(sq("8c")),
+                                                  static_cast<int16_t>(sq("8b")), false}));
+      // A fire demon that can end next to both royals burns both: check.
+      // With the prince out of its reach, no single move removes both.
+      p = make({{"8g", "FI"}, {"8c", "ki"}, {"9c", "+de"}, {"15p", "KI"}}, Sente, {}, false);
+      CHECK(inCheck(p, Gote));
+      p.board[sq("9c")] = 0;
+      p.board[sq("12c")] = makePiece(CrownPrince, Gote);
+      CHECK(!inCheck(p, Gote));
+      // A move that burns both sides' last royals (the draw of 9.2) does
+      // not give check (the position of testRoyalEndings).
+      if (freeze) {
+        p = make({{"12l", "+CH"}, {"12k", "fi"}, {"11j", "KI"}, {"12f", "+ch"}, {"12e", "FI"}, {"13d", "ki"}}, Sente,
+                 {"12l", "12f"}, false);
+        CHECK(!inCheck(p, Gote) && ended(playAll(p, {"12l12f"}), Outcome::Draw, EndReason::NoRoyals));
+      }
       // A fire demon that can move next to the king gives check (burn).
       p = make({{"8g", "FI"}, {"8c", "ki"}, {"15p", "KI"}}, Sente, {}, false);
       CHECK(inCheck(p, Gote));
@@ -952,7 +969,7 @@ void testMate() {
         CHECK(mate(p, 3, pndn).result != MateResult::kMate);
         p.board[sq("16a")] = 0;
         // So does an escape to a second royal: the drunk elephant promotes
-        // to a crown prince, and with two royals Gote is not in check.
+        // to a crown prince, and no Sente move removes both royals.
         p.board[sq("8k")] = makePiece(DrunkElephant, Gote);
         q = after(p, "5c5a");
         CHECK(!isMated(q) && fastInCheck(q, Gote));
@@ -962,7 +979,7 @@ void testMate() {
         // the king from 3a.
         p = make({{"5c", "LI"}, {"4b", "+de"}, {"1a", "ki"}, {"1b", "pa"}, {"2b", "pa"}, {"16p", "KI"}}, Sente, {},
                  false);
-        CHECK(!fastInCheck(p, Gote) && !canRemoveAllRoyals(p));
+        CHECK(!fastInCheck(p, Gote) && !canWinAtOnce(p));
         a = mate(p, 3, pndn);
         CHECK(a.result == MateResult::kMate && a.pv.size() == 1 && a.pv[0].mid == sq("4b"));
         // Nothing to mate with.
@@ -971,7 +988,7 @@ void testMate() {
         // Freezing: after 5b2b the frozen king can neither move nor take
         // the tetrarch (tetrarch_freeze = on); otherwise it takes it.
         p = make({{"5b", "+CH"}, {"1a", "ki"}, {"16e", "pa"}, {"16p", "KI"}}, Sente, {"5b"}, false);
-        CHECK(!canRemoveAllRoyals(p));
+        CHECK(!canWinAtOnce(p));
         CHECK(mate(p, 3, pndn).result == MateResult::kMate);  // several tetrarch mates
         q = after(p, "5b2b");
         CHECK(fastInCheck(q, Gote) && isMated(q) == freeze);
@@ -982,7 +999,7 @@ void testMate() {
         // Check by a water buffalo that promotes to a fire demon next to the
         // king (6g6e+ burns 5d); it cannot take the king otherwise.
         p = make({{"6g", "WB"}, {"5d", "ki"}, {"16p", "KI"}}, Sente, {}, false);
-        CHECK(canRemoveAllRoyals(p) && fastInCheck(p, Gote) && inCheck(p, Gote) && isLegal(p, [&] {
+        CHECK(canWinAtOnce(p) && fastInCheck(p, Gote) && inCheck(p, Gote) && isLegal(p, [&] {
                 Move m;
                 parseUsi("6g6e+", m);
                 return m;
@@ -992,7 +1009,57 @@ void testMate() {
         // off the demon would have burned the king already, and any move
         // burns it.
         p = make({{"8d", "FI"}, {"8c", "ki"}, {"9e", "+ch"}, {"9p", "RO"}, {"16p", "KI"}}, Sente, {"9e"}, false);
-        CHECK(canRemoveAllRoyals(p) && fastInCheck(p, Gote) && inCheck(p, Gote));
+        CHECK(canWinAtOnce(p) && fastInCheck(p, Gote) && inCheck(p, Gote));
+        // v1.3, consequence 1: a move that ends the game as a draw is an
+        // escape. Sente is in check (the Gote tetrarch on 10i can take the
+        // frozen king by igui); every Sente move but 12l12f moves the
+        // tetrarch away from 12k and frees the Gote demon, which burns the
+        // king; 12l12f also frees the Sente demon, which burns the Gote
+        // king: a draw, so Sente is not mated. Gote's 10c10i is therefore
+        // not a mate, and nothing mates within 3 plies.
+        if (freeze) {
+          p = make({{"12l", "+CH"}, {"12k", "fi"}, {"11j", "KI"}, {"12f", "+ch"}, {"12e", "FI"}, {"13d", "ki"},
+                    {"10c", "+ch"}},
+                   Gote, {"12l", "12f", "10c"}, false);
+          q = after(p, "10c10i");
+          CHECK(fastInCheck(q, Sente) && inCheck(q, Sente) && !isMated(q));
+          {
+            int draws = 0, others = 0;
+            for (const Move& m : generateLegal(q)) {
+              Position c = q;
+              c.apply(m);
+              if (c.royals(Sente) == 0 && c.royals(Gote) == 0) ++draws;
+              else if (!(c.royals(Sente) == 0 || inCheck(c, Sente))) ++others;
+            }
+            CHECK(draws == 1 && others == 0);
+            MateSolver s(4);
+            s.setMaxPly(3);
+            s.setPnDnArithmetic(pndn);
+            CHECK(s.solveAndInternal(q, 100000).result != MateResult::kMate);
+          }
+          CHECK(mate(p, 3, pndn).result != MateResult::kMate);
+        }
+        // v1.3, consequence 2: a defender with two royals is in check when
+        // one move would burn both. The demon threatens to take 1b and burn
+        // the king and the prince; Gote cannot stop it. From 1f, 1f5b is a
+        // one-move mate of a two-royal defender.
+        p = make({{"1a", "ki"}, {"2a", "+de"}, {"1b", "pa"}, {"2b", "pa"}, {"3a", "pa"}, {"3b", "pa"}, {"1e", "FI"},
+                  {"16p", "KI"}},
+                 Gote, {}, false);
+        CHECK(p.royals(Gote) == 2 && fastInCheck(p, Gote) && inCheck(p, Gote) && isMated(p));
+        {
+          MateSolver s(4);
+          s.setMaxPly(3);
+          s.setPnDnArithmetic(pndn);
+          CHECK(s.solveAndInternal(p, 100000).result == MateResult::kMate);
+        }
+        p = make({{"1a", "ki"}, {"2a", "+de"}, {"1b", "pa"}, {"2b", "pa"}, {"3a", "pa"}, {"3b", "pa"}, {"1f", "FI"},
+                  {"16p", "KI"}},
+                 Sente, {}, false);
+        CHECK(!fastInCheck(p, Gote) && !canWinAtOnce(p));
+        a = mate(p, 3, pndn);
+        CHECK(a.result == MateResult::kMate && pvOf(a) == "1f5b" && after(p, "1f5b").royals(Gote) == 2 &&
+              isMated(after(p, "1f5b")));
         // Zugzwang is not mate: Gote is not in check, though every move
         // walks into check.
         p = make({{"1a", "ki"}, {"2p", "RO"}, {"16b", "RO"}, {"16p", "KI"}}, Gote, {}, false);
@@ -1009,7 +1076,7 @@ void testMate() {
         // only flight squares are next to the demon, so moving there loses
         // the king: no escape, mate.
         p = make({{"6c", "FI"}, {"1a", "ki"}, {"1b", "pa"}, {"2b", "pa"}, {"16p", "KI"}}, Sente, {}, false);
-        CHECK(!canRemoveAllRoyals(p));
+        CHECK(!canWinAtOnce(p));
         q = after(p, "6c3b");
         CHECK(at(q, "2b") == "." && fastInCheck(q, Gote) && isMated(q));
         CHECK(mate(p, 3, pndn).result == MateResult::kMate);

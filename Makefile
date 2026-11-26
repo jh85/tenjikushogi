@@ -8,6 +8,7 @@ UNIT := tests/unit_tests
 SELF := tests/selfcheck
 GAMECHECK := tests/gamecheck
 MATETEST := tests/mate_test
+SURVEY := tools/mate_survey
 TESTLIB := tests/slow_movegen.cpp
 TESTHDR := tests/slow_movegen.h tests/check.h tests/positions.h
 
@@ -27,6 +28,9 @@ $(GAMECHECK): $(SRC) $(TESTLIB) tests/gamecheck.cpp $(HDR) $(TESTHDR)
 
 $(MATETEST): $(SRC) $(TESTLIB) tests/mate_test.cpp $(HDR) $(TESTHDR)
 	$(CXX) $(CXXFLAGS) -Isrc -o $@ $(SRC) $(TESTLIB) tests/mate_test.cpp
+
+$(SURVEY): $(SRC) tools/mate_survey.cpp $(HDR)
+	$(CXX) $(CXXFLAGS) -pthread -Isrc -o $@ $(SRC) tools/mate_survey.cpp
 
 # Unit tests (rule examples, section 12 values, notation) and the
 # self-consistency checks (perft, random games, independent generator).
@@ -49,12 +53,19 @@ gamecheck-long: $(GAMECHECK)
 mate-test: $(MATETEST)
 	./$(MATETEST) --seed $(SEED) --games 30 --positions 1500 --deep 60
 
+# Mate survey near the initial position (both jump_capture settings,
+# freezing on). Usage: make survey WALKS=20000
+WALKS ?= 20000
+survey: $(SURVEY)
+	./$(SURVEY) --jump-capture any --walks $(WALKS) --exhaustive 3
+	./$(SURVEY) --jump-capture lower_only --walks $(WALKS) --exhaustive 3
+
 # Random games. Usage: make play SEED=42 GAMES=3
 GAMES ?= 1
 play: $(BIN)
 	./$(BIN) play --seed $(SEED) --games $(GAMES)
 
 clean:
-	rm -f $(BIN) $(UNIT) $(SELF) $(GAMECHECK) $(MATETEST)
+	rm -f $(BIN) $(UNIT) $(SELF) $(GAMECHECK) $(MATETEST) $(SURVEY)
 
-.PHONY: all test selfcheck-long gamecheck-long mate-test play clean
+.PHONY: all test selfcheck-long gamecheck-long mate-test survey play clean

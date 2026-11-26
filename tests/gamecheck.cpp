@@ -44,15 +44,16 @@ std::string stateString(const Position& p) {
   return s.substr(0, s.rfind(' '));  // drop the move number
 }
 
-// Reference for section 10.
+// Reference for section 10 (v1.3): the opponent would have a move after
+// which c has no royal and the opponent still has one.
 bool slowInCheck(const Position& pos, Color c) {
-  if (royalsOn(pos.board, c) != 1) return false;
+  if (royalsOn(pos.board, c) == 0 || royalsOn(pos.board, ~c) == 0) return false;
   Position q = pos;
   q.sideToMove = ~c;
   for (const Move& m : slowGenerateLegal(q)) {
     Position r = q;
     r.apply(m);
-    if (royalsOn(r.board, c) == 0) return true;
+    if (royalsOn(r.board, c) == 0 && royalsOn(r.board, ~c) > 0) return true;
   }
   return false;
 }
