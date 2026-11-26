@@ -1,6 +1,6 @@
 # Tenjiku Dai Shogi (天竺大将棋) — Adopted Rules
 
-Version 1.3, 2026-11-25. This is the normative rule specification for the C++
+Version 1.4, 2026-11-25. This is the normative rule specification for the C++
 implementation. Tenjiku dai shogi has no official rules; the historical
 sources are terse and modern descriptions disagree. This document fixes one
 rule set. Appendix A records each disputed point, the choice made and why.
@@ -457,7 +457,9 @@ is always a forced win.
   A move that ends the game at once as a win or as a draw is an escape.
 
 A player with two royal pieces is in check only when a single move would
-remove both, which is possible only by burning.
+remove both. That can happen by burning both, by a lion-type double capture
+(for example `8d8c8b` taking king and crown prince), or by capturing one and
+burning the other.
 
 Because jumping generals ignore lower-ranked pieces, interposing a piece of
 lower rank does not answer a check by a general.
