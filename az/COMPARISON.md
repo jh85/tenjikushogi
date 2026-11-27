@@ -33,7 +33,8 @@ identical to the loop's evaluation except `temp_plies`.
 Tables from `az/eval_compare.py`; self-play trend from `az/sp_trend.py`;
 draws from `az/eval_draws.py`.
 
-RULES.md v1.9 (Appendix A) quotes the sampled rows. Since 2026-11-27,
+RULES.md v1.10 (Appendix A) quotes the sampled rows, the sampled 100k
+short-game figures and the table of Gote's replies. Since 2026-11-27,
 sampled throughout is the main evaluation style (`az/README.md`).
 
 ## Results

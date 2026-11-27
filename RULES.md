@@ -1,6 +1,6 @@
 # Tenjiku Dai Shogi (天竺大将棋) — Adopted Rules
 
-Version 1.9, 2026-11-27. This is the normative rule specification for the C++
+Version 1.10, 2026-11-27. This is the normative rule specification for the C++
 implementation. Tenjiku dai shogi has no official rules; the historical
 sources are terse and modern descriptions disagree. This document fixes one
 rule set. Appendix A records each disputed point, the choice made and why.
@@ -649,7 +649,8 @@ on Richard's PBEM server and of the current English Wikipedia text;
 
 **Measured comparison (November 2026).** Both settings were trained with
 the same AlphaZero pipeline (64-channel, 6-block network, 128 simulations,
-`tetrarch_freeze = on`) for the same compute budget of 15.2 hours, and the
+`tetrarch_freeze = on`) for about the same compute budget (15.19 hours for
+`any`, 15.33 hours for `lower_only`), and the
 final networks were evaluated on 200 games each with moves sampled
 throughout. The networks are weak and the samples small, so these figures
 describe the character of each setting, not its balance under strong play.
@@ -662,12 +663,19 @@ describe the character of each setting, not its balance under strong play.
 | Draws by ply cap (1,000 plies) | 0 | 55 |
 
 * `any`: about three games in ten are still decided within 20 plies after
-  training. The short losses fall mostly on Gote. Among the 58 short
-  decisive games of the standard evaluation, Gote lost 37 and Sente 21;
-  Gote's first reply was already the losing move in 12 games, Sente's first
-  move never was. The openings `7l7k`, `11m3e+` and `9m1e` cause most of
-  them. From the initial position neither side has a forced mate, and after
-  each of these openings Gote has safe replies, but few.
+  training. The short losses fall somewhat more on Gote. In the same
+  sampled evaluation, 63 games were decisive within 20 plies: Gote lost 35
+  and Sente 28. Gote's first reply was already the losing move in 12 games;
+  Sente's first move never was. The openings `7l7k`, `11m3e+` and `9m1e`
+  lead to 42 of the 63. From the initial position neither side has a forced
+  mate, and after each of these openings Gote has safe replies, but few:
+
+  | Opening | Gote replies | No Sente mate within 3 plies | Within 5 plies |
+  |---|---|---|---|
+  | `7l7k` | 71 | 3 | 3 |
+  | `11m3e+` | 73 | 5 | 3 |
+  | `9m1e` | 72 | 4 | 2 |
+
 * `lower_only`: no early mates at all and no visible first-move advantage,
   but very long games that were still getting longer when the run ended.
 
@@ -676,8 +684,9 @@ picture is "Sente appears to have the initiative, but Gote has a defence".
 If stronger play shows a clear first-move advantage under `any` (a
 persistent Sente win rate well above Gote's, or a forced line from the
 initial position), the default should be changed to `lower_only`. Both
-settings are supported and tested equally, and the change is a one-line
-edit in section 1. The full data are in `az/COMPARISON.md` in the engine
+settings are supported and tested equally. In this document the change is
+one line in section 1; the engine repository sets the default in a few
+places, which must be changed together. The full data are in `az/COMPARISON.md` in the engine
 repository.
 
 ## Appendix B. Differences from the Shogitter engine

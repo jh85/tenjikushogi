@@ -1,7 +1,7 @@
 # Cross-check: Lean model against ./tenjiku (stage 5, step 2)
 
-RULES.md v1.9 (2026-11-27) only adds to Appendix A (the measured `any` /
-`lower_only` comparison), so nothing below changes.
+RULES.md v1.9 and v1.10 (2026-11-27) only add to Appendix A (the measured
+`any` / `lower_only` comparison), so nothing below changes.
 
 **Rerun under RULES.md v1.8 (2026-11-26).** Both programs follow v1.8
 (FINDINGS.md, "Behaviour changed by v1.6" and "by v1.7 and v1.8"). Everything
