@@ -304,3 +304,32 @@ move, the loser's legal moves were classified:
 * Over all 72 first moves, 90.7% of Gote's replies are safe. Weighted by
   how often the net played each first move as Sente in these 200 games,
   69.5% are.
+
+## Reading the evaluation draw rate
+
+The evaluation in the progress tables plays the most visited move after the
+first 8 plies (`--eval-temp-plies 8`). Once a position recurs, both sides
+tend to repeat the same choices until the fourth occurrence. The search
+also scores a position that recurs inside the tree as a draw. So the
+evaluation draw rate measures mostly this lock-in, not how often the net
+reaches drawn positions. **Read it next to an evaluation of the same net
+with moves sampled throughout** (`az/eval_games.py --temp-plies -1`, same
+seeds; otherwise the same settings).
+
+Long `any` run, 200 games each, same seeds (`az/eval_draws.py`,
+`az/eval_compare.py`):
+
+| Net | After ply 8 | Draws | Mean / median length | Within 20 plies |
+|---|---|---|---|---|
+| 35k games | most visited move | 28.5% (all 4th occurrence) | 81.6 / 40 | 41.0% |
+| 35k games | sampled | 0.0% | 50.7 / 19 | 51.5% |
+| 100k games | most visited move | 56.5% (all 4th occurrence) | 95.4 / 66 | 29.0% |
+| 100k games | sampled | 3.5% | 91.1 / 48.5 | 31.5% |
+
+In the most-visited-move evaluations, every draw ended by fourth occurrence
+except one ply-cap draw at 80k. From 15k on, at least 198 of the 200
+games were distinct at every evaluation. The repeated position always
+appeared well after the sampled opening (from 25k on, median ply 75–148). At 100k, 113 of the 122 games in
+which some position occurred twice ended drawn; at 35k, 57 of 102 did.
+Sampling every move also weakens the play, so the sampled figures show the
+mechanism, not the result of equally strong play.
