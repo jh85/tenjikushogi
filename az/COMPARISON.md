@@ -189,3 +189,21 @@ The growth slowed but had not stopped when the run ended. The sampled evaluation
 (no noise, root temperature 1) is longer still: mean 585, with 27.5% at the cap.
 Self-play time per iteration grew with game length, from 130–175 s at the start to about 500 s at the
 end. The `any` run reached 15,000 games in 1.0 h; `lower_only` needed 13.0 h.
+
+## Binary rebuild (after both runs)
+
+Both runs and every evaluation above used the `tenjiku-az` built on
+2026-11-26 at 03:47 (sha256 `d8f37524…`, kept as `az/data/bin/tenjiku-az.old`).
+Since then only `src/notation.cpp` (SFEN parsing for RULES.md v1.6–v1.8) had
+changed. Rebuilt on 2026-11-27 (sha256 `a3ea1a96…`). Same seeds, old against
+new:
+
+| Test | Games | Old binary against its own earlier games | New against old |
+|---|---:|---|---|
+| Uniform evaluator (no net, no server), 4 option combinations, self-play and evaluation settings, 32 games each | 256 | identical (64-game check) | identical, whole records including search statistics |
+| `any` 100k net, the loop's evaluation (mv) | 200 | identical to the loop's records | identical |
+| `lower_only` 17,125 net, mv | 200 | identical to `data/eval_final` | identical |
+
+Games are compared by move list, result and reason. Batched inference through
+the evaluation server did not affect reproducibility. `tests/az_test.py` with the
+new binary: 4,603 checks, 0 failures (`lean/results/az_test_rebuilt_binary.txt`).

@@ -1,0 +1,5 @@
+az_test: 4603 checks, 0 failures (17s)
+
+real	0m18.008s
+user	0m34.109s
+sys	0m0.686s
