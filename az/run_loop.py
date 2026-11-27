@@ -17,9 +17,10 @@ trainer. Each iteration:
   3. the checkpoint is archived as ckpt/iter_NNNN.pt;
   4. every --eval-every games (and before the first iteration), the
      latest net plays --eval-games games against itself without noise:
-     full searches only, moves sampled from the visit counts for the first
-     --eval-temp-plies plies and the most visited move after that, no
-     training records. A row with the evaluation and the self-play figures
+     full searches only, moves sampled from the visit counts throughout
+     (the default since 2026-11-27, --eval-temp-plies -1; with T >= 0, for
+     the first T plies and the most visited move after that), no training
+     records. A row with the evaluation and the self-play figures
      of the same period is appended to --progress (a Markdown table).
 
 The rule options (--jump-capture, --tetrarch-freeze) are passed to every
@@ -122,6 +123,8 @@ def period_records(games_dir, it_from, it_to):
 
 
 def append_progress(path, a, rules, games_done, sp, ev, train_line, steps, hours):
+    ev_style = ("  counts throughout.\n" if a.eval_temp_plies < 0 else
+                f"  counts for the first {a.eval_temp_plies} plies and the most visited move after that.\n")
     if not path.exists():
         path.write_text(
             f"# Training progress: jump_capture = {rules['jump_capture']}, "
@@ -134,7 +137,7 @@ def append_progress(path, a, rules, games_done, sp, ev, train_line, steps, hours
             f"  moves sampled throughout).\n"
             f"* **Evaluation** (EV): {a.eval_games} games of the net against itself, no noise,\n"
             f"  {a.eval_sims} simulations on every move, moves sampled from the visit\n"
-            f"  counts for the first {a.eval_temp_plies} plies and the most visited move after that.\n"
+            f"{ev_style}"
             f"* Length in plies; <=20: share of games that ended within 20 plies;\n"
             f"  ply cap {a.ply_cap} (a draw).\n"
             f"* **Training**: steps of {a.train_batch} policy rows, {a.reuse:g} x the new full-search\n"
@@ -176,7 +179,8 @@ def main():
                     help="also stop when the compute hours (without evaluations) reach this")
     ap.add_argument("--eval-every", type=int, default=5000, help="games between evaluations (0: none)")
     ap.add_argument("--eval-games", type=int, default=200)
-    ap.add_argument("--eval-temp-plies", type=int, default=8)
+    ap.add_argument("--eval-temp-plies", type=int, default=-1,
+                    help="sample evaluation moves for this many plies, then the most visited (-1: throughout)")
     ap.add_argument("--eval-sims", type=int, default=128)
     ap.add_argument("--progress", default="", help="progress table (default az/progress_<jump_capture>.md)")
     ap.add_argument("--workers", type=int, default=32)

@@ -1,6 +1,6 @@
 # Tenjiku Dai Shogi (天竺大将棋) — Adopted Rules
 
-Version 1.8, 2026-11-26. This is the normative rule specification for the C++
+Version 1.9, 2026-11-27. This is the normative rule specification for the C++
 implementation. Tenjiku dai shogi has no official rules; the historical
 sources are terse and modern descriptions disagree. This document fixes one
 rule set. Appendix A records each disputed point, the choice made and why.
@@ -643,9 +643,42 @@ lower-ranked general standing on that same line, which favours the side that
 strikes first. With `any`, an attacking general is always exposed to the
 generals it attacks through. The price is that a king enclosed by its own
 pieces can be captured over them (smothered mate), so king safety needs
-active care. Which setting gives the better game is an empirical question;
-compare first-player win rate, game length and short forced mates from the
-initial position under both settings.
+active care. `any` is also the rule of the yearly Tenjiku Shogi Championship
+on Richard's PBEM server and of the current English Wikipedia text;
+`lower_only` is the reading of Shogitter and Chinese Wikipedia.
+
+**Measured comparison (November 2026).** Both settings were trained with
+the same AlphaZero pipeline (64-channel, 6-block network, 128 simulations,
+`tetrarch_freeze = on`) for the same compute budget of 15.2 hours, and the
+final networks were evaluated on 200 games each with moves sampled
+throughout. The networks are weak and the samples small, so these figures
+describe the character of each setting, not its balance under strong play.
+
+| | `any` (100,000 games) | `lower_only` (17,125 games) |
+|---|---|---|
+| Mean / median length (plies) | 91.1 / 48.5 | 584.8 / 540 |
+| Decided within 20 plies | 31.5% | 0% |
+| Sente wins / Gote wins / draws | 106 / 87 / 7 | 57 / 66 / 77 |
+| Draws by ply cap (1,000 plies) | 0 | 55 |
+
+* `any`: about three games in ten are still decided within 20 plies after
+  training. The short losses fall mostly on Gote. Among the 58 short
+  decisive games of the standard evaluation, Gote lost 37 and Sente 21;
+  Gote's first reply was already the losing move in 12 games, Sente's first
+  move never was. The openings `7l7k`, `11m3e+` and `9m1e` cause most of
+  them. From the initial position neither side has a forced mate, and after
+  each of these openings Gote has safe replies, but few.
+* `lower_only`: no early mates at all and no visible first-move advantage,
+  but very long games that were still getting longer when the run ended.
+
+**Decision and review condition.** `any` stays the default as long as the
+picture is "Sente appears to have the initiative, but Gote has a defence".
+If stronger play shows a clear first-move advantage under `any` (a
+persistent Sente win rate well above Gote's, or a forced line from the
+initial position), the default should be changed to `lower_only`. Both
+settings are supported and tested equally, and the change is a one-line
+edit in section 1. The full data are in `az/COMPARISON.md` in the engine
+repository.
 
 ## Appendix B. Differences from the Shogitter engine
 

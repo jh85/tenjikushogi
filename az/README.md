@@ -316,6 +316,13 @@ reaches drawn positions. **Read it next to an evaluation of the same net
 with moves sampled throughout** (`az/eval_games.py --temp-plies -1`, same
 seeds; otherwise the same settings).
 
+**Since 2026-11-27, moves sampled throughout is the main evaluation style**,
+the default of `run_loop.py` (`--eval-temp-plies -1`) and `eval_games.py`
+(`--temp-plies -1`): the most-visited style locks into repetition under both
+jump_capture settings (`az/COMPARISON.md`). The progress tables written before
+then (`progress_any.md`, `progress_lower_only.md`) use the most-visited style;
+to resume such a run with a consistent table, pass `--eval-temp-plies 8`.
+
 Long `any` run, 200 games each, same seeds (`az/eval_draws.py`,
 `az/eval_compare.py`):
 

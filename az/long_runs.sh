@@ -7,6 +7,8 @@
 #   az/long_runs.sh lower_only 50000              the comparison run
 #   az/long_runs.sh any 10000000 --resume --until-hours H
 #                                                 any to lower_only's compute hours
+# Evaluations sample moves throughout (run_loop.py default since 2026-11-27);
+# the two runs above used --eval-temp-plies 8: add it when resuming them.
 # Progress tables: az/progress_<jump_capture>.md. Hours are compute hours
 # (self-play and training, without the evaluations).
 set -e

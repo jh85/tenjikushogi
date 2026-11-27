@@ -2,8 +2,9 @@
 """Evaluation games of one checkpoint against itself, outside the loop.
 
 The settings are those of run_loop.py's evaluation (no noise, full searches
-only, moves sampled from the visit counts for the first --temp-plies plies
-and the most visited move after that, no records of samples), plus any
+only, moves sampled from the visit counts throughout by default; with
+--temp-plies T >= 0 for the first T plies and the most visited move after
+that, the loop's style before 2026-11-27; no records of samples), plus any
 extra tenjiku-az selfplay options, e.g. the mate filter:
 
   eval_games.py --checkpoint az/data/long_any/ckpt/iter_0159.pt \\
@@ -34,7 +35,7 @@ def main():
     ap.add_argument("--games", type=int, default=200)
     ap.add_argument("--sims", type=int, default=128)
     ap.add_argument("--batch", type=int, default=16)
-    ap.add_argument("--temp-plies", type=int, default=8)
+    ap.add_argument("--temp-plies", type=int, default=-1)
     ap.add_argument("--ply-cap", type=int, default=1000)
     ap.add_argument("--workers", type=int, default=32)
     ap.add_argument("--server-threads", type=int, default=24)

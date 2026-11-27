@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Stage 4 pipeline checks (run with the project venv: make aztest).
 
-  1. Self-play records (uniform net, both jump_capture settings) replay in
+  1. Self-play records (uniform net, all four option combinations) replay in
      ./tenjiku batch to the recorded result and final SFEN; every sample's
      policy indices are exactly the engine's canonical legal indices at that
      ply, the policy sums to 1, and the packed planes equal `encode`.
@@ -61,50 +61,50 @@ def mirror_usi(u):
     return re.sub(r"(\d+)([a-p])", sq, u)
 
 
-def check_records(tmp, jc):
-    out = tmp / f"rec_{jc}"
-    rc, lines, err = engine([AZ, *rule_args(jc)],
+def check_records(tmp, jc, tf="on"):
+    out = tmp / f"rec_{jc}" if tf == "on" else tmp / f"rec_{jc}_{tf}"
+    rc, lines, err = engine([AZ, *rule_args(jc, tf)],
                             [f"selfplay --games 4 --seed 7 --sims 24 --batch 8 --full-prob 0.5 --fast-sims 8 --out {out}"])
-    check(rc == 0, f"selfplay {jc}: {err}")
+    check(rc == 0, f"selfplay {jc} {tf}: {err}")
     files = sorted(out.glob("game_*.json"))
-    check(len(files) == 4, f"{jc}: 4 records")
+    check(len(files) == 4, f"{jc} {tf}: 4 records")
     for f in files:
         rec = json.loads(f.read_text())
-        check(rec["rules"] == {"jump_capture": jc, "tetrarch_freeze": "on"}, f"{f.name} rules")
+        check(rec["rules"] == {"jump_capture": jc, "tetrarch_freeze": tf}, f"{jc}/{tf} {f.name} rules")
         mv = rec["moves"]
-        rc, ref, _ = engine([REF, *rule_args(jc), "batch"], ["position startpos moves " + " ".join(mv), "status", "sfen"])
+        rc, ref, _ = engine([REF, *rule_args(jc, tf), "batch"], ["position startpos moves " + " ".join(mv), "status", "sfen"])
         status = next(x for x in ref if x.startswith("status"))
         sfen = next(x for x in ref if x.startswith("sfen"))[5:]
         want = {1: "win sente", -1: "win gote", 0: "draw"}[rec["result"]]
         check(status.startswith("status " + want) or (rec["reason"] == "plycap" and status == "status ongoing"),
-              f"{f.name}: {status} vs {rec['result']} {rec['reason']}")
-        check(sfen == rec["final"], f"{f.name}: final SFEN")
-        check(rec["plies"] == len(mv), f"{f.name}: plies")
+              f"{jc}/{tf} {f.name}: {status} vs {rec['result']} {rec['reason']}")
+        check(sfen == rec["final"], f"{jc}/{tf} {f.name}: final SFEN")
+        check(rec["plies"] == len(mv), f"{jc}/{tf} {f.name}: plies")
         # Samples against the engine at their plies.
         cmds = []
         for s in rec["samples"]:
             cmds += ["position startpos moves " + " ".join(mv[:s["ply"]]) if s["ply"] else "position startpos",
                      "legal-index", "encode"]
-        rc, lines, err = engine([AZ, *rule_args(jc)], cmds)
+        rc, lines, err = engine([AZ, *rule_args(jc, tf)], cmds)
         legal = [x.split()[1:] for x in lines if x.startswith("legal-index")]
         planes = [x.split()[1:] for x in lines if x.startswith("planes")]
-        check(len(legal) == len(rec["samples"]) == len(planes), f"{f.name}: replies")
-        check([s["ply"] for s in rec["samples"]] == list(range(len(mv))), f"{f.name}: every position recorded")
+        check(len(legal) == len(rec["samples"]) == len(planes), f"{jc}/{tf} {f.name}: replies")
+        check([s["ply"] for s in rec["samples"]] == list(range(len(mv))), f"{jc}/{tf} {f.name}: every position recorded")
         for s, li, pl in zip(rec["samples"], legal, planes):
             idx = [i for i, _ in s["policy"]]
             if s["full"]:
-                check(sorted(idx) == sorted(int(x) for x in li) and len(set(idx)) == len(idx), f"{f.name} ply {s['ply']}: policy indices = legal set")
-                check(abs(sum(p for _, p in s["policy"]) - 1) < 1e-3, f"{f.name} ply {s['ply']}: policy sum")
+                check(sorted(idx) == sorted(int(x) for x in li) and len(set(idx)) == len(idx), f"{jc}/{tf} {f.name} ply {s['ply']}: policy indices = legal set")
+                check(abs(sum(p for _, p in s["policy"]) - 1) < 1e-3, f"{jc}/{tf} {f.name} ply {s['ply']}: policy sum")
             else:
-                check(idx == [], f"{f.name} ply {s['ply']}: no policy target for a fast search")
+                check(idx == [], f"{jc}/{tf} {f.name} ply {s['ply']}: no policy target for a fast search")
             want_planes = np.array(pl, dtype=np.float32).reshape(1, M.NUM_PLANES, 16, 16)
             got = M.unpack(np.frombuffer(base64.b64decode(s["planes"]), dtype=np.uint8)[None], [s["progress"]])
             # progress is written with limited precision
             check(np.array_equal(got[0, :M.BINARY_PLANES].numpy(), want_planes[0, :M.BINARY_PLANES]),
-                  f"{f.name} ply {s['ply']}: binary planes")
-            check(abs(float(got[0, -1, 0, 0]) - want_planes[0, -1, 0, 0]) < 1e-4, f"{f.name}: progress")
+                  f"{jc}/{tf} {f.name} ply {s['ply']}: binary planes")
+            check(abs(float(got[0, -1, 0, 0]) - want_planes[0, -1, 0, 0]) < 1e-4, f"{jc}/{tf} {f.name}: progress")
             check(s["z"] == {1: 1.0, -1: 0.0, 0: 0.5}[rec["result"]] if s["stm"] == 0 else
-                  s["z"] == {1: 0.0, -1: 1.0, 0: 0.5}[rec["result"]], f"{f.name}: z")
+                  s["z"] == {1: 0.0, -1: 1.0, 0: 0.5}[rec["result"]], f"{jc}/{tf} {f.name}: z")
     return out
 
 
@@ -276,6 +276,8 @@ def main():
         tmp = Path(d)
         rec_any = check_records(tmp, "any")
         rec_lower = check_records(tmp, "lower_only")
+        check_records(tmp, "any", "off")
+        check_records(tmp, "lower_only", "off")
         check_mirror(rec_lower)
         check_gather()
         check_rules(tmp, rec_any, rec_lower)

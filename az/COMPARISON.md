@@ -33,6 +33,9 @@ identical to the loop's evaluation except `temp_plies`.
 Tables from `az/eval_compare.py`; self-play trend from `az/sp_trend.py`;
 draws from `az/eval_draws.py`.
 
+RULES.md v1.9 (Appendix A) quotes the sampled rows. Since 2026-11-27,
+sampled throughout is the main evaluation style (`az/README.md`).
+
 ## Results
 
 | Basis | Net | Style | Mean | Median | <=20 | Sente wins | Gote wins | Draws | royal captured | royal burned | no legal move | 4th occurrence | ply cap |
@@ -145,6 +148,25 @@ Most common first two plies in short games:
 The same three first moves lead the list at every point: 7l7k, 11m3e+ and 9m1e.
 From 15k to 100k their short share falls, from 56–74% to 26–44% (mv), and they
 stay the most common first moves.
+
+### Gote's replies after the three openings
+
+From the initial position neither side has a forced mate at any length
+(`make survey`, README.md, "Mate survey near the initial position"). After
+each of the three openings, Gote's legal replies with the number after which
+Sente has no mate within 3 or within 5 plies (`./tenjiku batch`, `mate 3` and
+`mate 5`, 200,000 nodes; every query decided, `any`, freezing on). A mate
+here includes a move that wins at once.
+
+| Opening | Gote's replies | No Sente mate within 3 | No Sente mate within 5 | Those within 5 |
+|---|---:|---:|---:|---|
+| 7l7k | 71 | 3 | 3 | 5d3f, 8d8p, 2e2f |
+| 11m3e+ | 73 | 5 | 3 | 3d3e, 4d3e, 8d8p |
+| 9m1e | 72 | 4 | 2 | 1d1e, 8d8p |
+
+The most common two-ply starts of the short games (7l7k 5d3f, 9m1e 1d1e,
+11m3e+ 4d3e) are these safe replies. In those games Gote's critical move
+comes later.
 
 ## `lower_only` self-play: game length and the ply cap
 

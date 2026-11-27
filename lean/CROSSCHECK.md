@@ -1,5 +1,8 @@
 # Cross-check: Lean model against ./tenjiku (stage 5, step 2)
 
+RULES.md v1.9 (2026-11-27) only adds to Appendix A (the measured `any` /
+`lower_only` comparison), so nothing below changes.
+
 **Rerun under RULES.md v1.8 (2026-11-26).** Both programs follow v1.8
 (FINDINGS.md, "Behaviour changed by v1.6" and "by v1.7 and v1.8"). Everything
 below was rerun (`rerun_v17.sh`, `results/rerun_v17.txt`; the C++ suite again
@@ -10,7 +13,7 @@ reruns under v1.6 (`results/rerun_v16.txt`) gave the same results.
 |---|---|
 | C++ `make test` (unit, selfcheck, gamecheck, mate_test) | 0 failures |
 | `tests/az_encode_test` | 0 failures |
-| `tests/az_test.py` | not run yet: it runs `tenjiku-az` and trains on the CPU, so it waits for a gap between AlphaZero runs |
+| `tests/az_test.py` | 0 failures (run between the AlphaZero runs with the binary they used, `results/az_test_current_binary.txt`, and after the rebuild, `results/az_test_rebuilt_binary.txt`; since 2026-11-27 its record replay covers all four option combinations, 9,176 checks, `results/az_test_four_combinations.txt`) |
 | `tests/mutation_check.py` (60 mutants, 3 of them new for v1.6–v1.7) | 60/60 caught |
 | Lean regression tests (`Tests/Regression.lean`) | all pass |
 | Cross-check, all 7,652 positions, 4 option combinations | 0 differences |
