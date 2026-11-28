@@ -47,7 +47,7 @@ make test            # unit tests + self-consistency checks (~1.5 min)
 make selfcheck-long SEED=7          # a longer self-consistency run
 make gamecheck-long SEED=7          # a longer game-rule run
 make mate-test SEED=7               # a longer mate solver run (~1 min)
-python3 tests/mutation_check.py     # 53 rule mutants; all must be caught
+python3 tests/mutation_check.py     # 60 rule mutants; all must be caught
 ```
 
 ## Rule options (RULES.md section 1)
